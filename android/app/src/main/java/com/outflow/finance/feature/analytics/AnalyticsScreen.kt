@@ -143,16 +143,17 @@ fun AnalyticsScreen(
             item(key = "donut") {
                 val reducedMotion = LocalReducedMotion.current
                 AnimatedContent(
-                    targetState = state.period to state.periodOffset,
+                    targetState = state,
+                    contentKey = { it.period to it.periodOffset },
                     transitionSpec = {
                         if (reducedMotion) {
                             fadeIn(tween(150)) togetherWith fadeOut(tween(150))
                         } else {
                             val dir = when {
-                                targetState.first.ordinal != initialState.first.ordinal ->
-                                    if (targetState.first.ordinal > initialState.first.ordinal) 1 else -1
+                                targetState.period.ordinal != initialState.period.ordinal ->
+                                    if (targetState.period.ordinal > initialState.period.ordinal) 1 else -1
                                 else ->
-                                    if (targetState.second >= initialState.second) 1 else -1
+                                    if (targetState.periodOffset >= initialState.periodOffset) 1 else -1
                             }
                             (slideInHorizontally(OutflowMotionSpecs.contentSlideSpring) { (it * 0.28f * dir).toInt() } +
                                 scaleIn(OutflowMotionSpecs.tabSpring, initialScale = 0.93f) +
@@ -163,7 +164,7 @@ fun AnalyticsScreen(
                         }
                     },
                     label = "analyticsPeriodCardSweep"
-                ) { _ ->
+                ) { animatedState ->
                     OutflowCard(modifier = Modifier.plasmaHeroCardMotion()) {
                     Text(
                         text = "Spending by category",
@@ -176,22 +177,22 @@ fun AnalyticsScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         CategoryDonutChart(
-                            slices = state.donutSlices,
+                            slices = animatedState.donutSlices,
                             totalFormatted = IndianRupeeFormatter.formatPaise(
-                                state.analytics.totalExpensePaise,
-                                masked = state.privateMode
+                                animatedState.analytics.totalExpensePaise,
+                                masked = animatedState.privateMode
                             ),
-                            masked = state.privateMode,
+                            masked = animatedState.privateMode,
                             selectedSliceId = selectedSliceId,
                             onSelectSlice = { id -> selectedSliceId = id },
                             onOpenSlice = { id -> onOpenCategoryTransactions(id) },
-                            formatAmount = { IndianRupeeFormatter.formatPaise(it, masked = state.privateMode) }
+                            formatAmount = { IndianRupeeFormatter.formatPaise(it, masked = animatedState.privateMode) }
                         )
                     }
 
-                    if (state.categorySlices.isNotEmpty()) {
+                    if (animatedState.categorySlices.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(18.dp))
-                        state.categorySlices.forEachIndexed { idx, slice ->
+                        animatedState.categorySlices.forEachIndexed { idx, slice ->
                             val isSelected = selectedSliceId == slice.categoryId
                             val sliceColor = parseHexColor(slice.colorHex, colors.accentPrimary)
                             val rowBg by animateColorAsState(
@@ -230,13 +231,13 @@ fun AnalyticsScreen(
                                 Text(
                                     text = IndianRupeeFormatter.formatPaise(
                                         slice.amountPaise,
-                                        masked = state.privateMode
+                                        masked = animatedState.privateMode
                                     ),
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                                     color = colors.inkPrimary
                                 )
                             }
-                            if (idx < state.categorySlices.lastIndex) {
+                            if (idx < animatedState.categorySlices.lastIndex) {
                                 HorizontalDivider(color = colors.divider)
                             }
                         }

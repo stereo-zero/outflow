@@ -105,6 +105,7 @@ fun AppLockScreen(
             subtitle = "Verify your identity to access your finances",
             allowDeviceCredential = true,
             onSuccess = {
+                pinHashManager.resetLockout()
                 isUnlocking = true
                 onUnlocked()
             },

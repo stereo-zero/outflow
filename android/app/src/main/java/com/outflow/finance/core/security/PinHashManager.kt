@@ -1,6 +1,9 @@
 package com.outflow.finance.core.security
 
+import android.content.Context
+import android.content.SharedPreferences
 import com.outflow.domain.model.ClockProvider
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -22,10 +25,14 @@ sealed interface PinVerificationResult {
 
 @Singleton
 class PinHashManager @Inject constructor(
+    @ApplicationContext context: Context,
     private val clockProvider: ClockProvider
 ) {
-    private var failedAttempts: Int = 0
-    private var lockedUntilEpochMs: Long = 0L
+    private val lockoutPrefs: SharedPreferences =
+        context.getSharedPreferences(LOCKOUT_PREFS_NAME, Context.MODE_PRIVATE)
+
+    private var failedAttempts: Int = lockoutPrefs.getInt(KEY_FAILED_ATTEMPTS, 0)
+    private var lockedUntilEpochMs: Long = lockoutPrefs.getLong(KEY_LOCKED_UNTIL_MS, 0L)
 
     fun hashPin(pin: String): PinHashRecord {
         val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
@@ -43,6 +50,7 @@ class PinHashManager @Inject constructor(
         }
     }
 
+    @Synchronized
     fun verifyPin(
         candidatePin: String,
         storedHashBase64: String,
@@ -82,8 +90,10 @@ class PinHashManager @Inject constructor(
                     else -> 30_000L
                 }
                 lockedUntilEpochMs = clockProvider.nowMillis() + lockoutDurationMs
+                persistLockoutState()
                 PinVerificationResult.LockedOut(lockoutDurationMs)
             } else {
+                persistLockoutState()
                 PinVerificationResult.Invalid(
                     failedAttempts = failedAttempts,
                     remainingAttemptsBeforeLockout = (MAX_ATTEMPTS_BEFORE_LOCKOUT - failedAttempts).coerceAtLeast(0)
@@ -92,16 +102,27 @@ class PinHashManager @Inject constructor(
         }
     }
 
+    @Synchronized
     fun remainingLockoutMillis(): Long {
         val now = clockProvider.nowMillis()
         return (lockedUntilEpochMs - now).coerceAtLeast(0L)
     }
 
+    @Synchronized
     fun currentFailedAttempts(): Int = failedAttempts
 
+    @Synchronized
     fun resetLockout() {
         failedAttempts = 0
         lockedUntilEpochMs = 0L
+        persistLockoutState()
+    }
+
+    private fun persistLockoutState() {
+        lockoutPrefs.edit()
+            .putInt(KEY_FAILED_ATTEMPTS, failedAttempts)
+            .putLong(KEY_LOCKED_UNTIL_MS, lockedUntilEpochMs)
+            .commit()
     }
 
     private fun deriveKey(pinChars: CharArray, salt: ByteArray): ByteArray {
@@ -114,6 +135,9 @@ class PinHashManager @Inject constructor(
     }
 
     companion object {
+        private const val LOCKOUT_PREFS_NAME = "outflow_pin_lockout"
+        private const val KEY_FAILED_ATTEMPTS = "failed_attempts"
+        private const val KEY_LOCKED_UNTIL_MS = "locked_until_epoch_ms"
         private const val ALGORITHM = "PBKDF2WithHmacSHA256"
         private const val ITERATIONS = 120_000
         private const val KEY_LENGTH_BITS = 256

@@ -559,8 +559,9 @@ final class OutflowStore: ObservableObject {
               let encrypted = try? Data(contentsOf: vaultURL) else { return }
         let key = OutflowSecurity.getOrCreateMasterKey()
         guard let box = try? AES.GCM.SealedBox(combined: encrypted),
-              let plaintext = try? AES.GCM.open(box, using: key),
-              let snap = try? JSONDecoder().decode(OutflowVaultSnapshot.self, from: plaintext) else { return }
+              var plaintext = try? AES.GCM.open(box, using: key) else { return }
+        defer { plaintext.resetBytes(in: 0..<plaintext.count) }
+        guard let snap = try? JSONDecoder().decode(OutflowVaultSnapshot.self, from: plaintext) else { return }
 
         preferences = snap.preferences
         accounts = snap.accounts

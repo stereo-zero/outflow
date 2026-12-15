@@ -5,134 +5,188 @@
 </p>
 
 <p align="center">
-  <strong>Offline-first, privacy-first personal finance app for Indian Rupee (<code>INR</code>) workflows</strong><br />
-  Built with Kotlin & Jetpack Compose · Zero cloud servers · Zero <code>INTERNET</code> permission
+  <strong>Know where your money goes.</strong><br />
+  100% offline, privacy-first personal finance app for Indian Rupee (<code>INR</code>) workflows.<br />
+  Native <strong>Android</strong> (Kotlin &amp; Jetpack Compose) · Native <strong>iOS</strong> (Swift &amp; SwiftUI) · Zero cloud servers · Zero tracking
 </p>
 
 <p align="center">
-  <img alt="Platform" src="https://img.shields.io/badge/Platform-Android_10%2B-171513.svg" />
-  <img alt="Stack" src="https://img.shields.io/badge/Stack-Kotlin_%26_Compose-171513.svg" />
-  <img alt="Network" src="https://img.shields.io/badge/Network-Offline_Only-171513.svg" />
-  <img alt="Encryption" src="https://img.shields.io/badge/Encryption-SQLCipher_4.9-171513.svg" />
+  <img alt="Android" src="https://img.shields.io/badge/Android-10%2B_(API_29--35)-FF710D.svg?style=flat-square" />
+  <img alt="iOS" src="https://img.shields.io/badge/iOS-17%2B_(SwiftUI)-FF710D.svg?style=flat-square" />
+  <img alt="Network" src="https://img.shields.io/badge/Network-100%25_Offline-11844E.svg?style=flat-square" />
+  <img alt="Encryption" src="https://img.shields.io/badge/Encryption-SQLCipher_4.9_%2B_CryptoKit-14131D.svg?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/Release-v1.0.0-14131D.svg?style=flat-square" />
+</p>
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="assets/screenshots/home.png" width="22%" alt="Home Dashboard" />
+  &nbsp;
+  <img src="assets/screenshots/add-transaction.png" width="22%" alt="Add Transaction" />
+  &nbsp;
+  <img src="assets/screenshots/analytics-donut.png" width="22%" alt="Analytics Category Donut" />
+  &nbsp;
+  <img src="assets/screenshots/analytics-trend.png" width="22%" alt="Interactive Spending Trend & Heatmap" />
+</p>
+<p align="center">
+  <sub>Home Dashboard · Kinetic Add Transaction · Interactive Category Donut · Draggable Spending Trend &amp; Heatmap</sub>
+</p>
+
+<p align="center">
+  <img src="assets/screenshots/budgets.png" width="22%" alt="Budgets" />
+  &nbsp;
+  <img src="assets/screenshots/safe-to-spend.png" width="22%" alt="Safe to Spend Formula" />
+  &nbsp;
+  <img src="assets/screenshots/assistant-chat.png" width="22%" alt="On-Device Financial Assistant Chat" />
+  &nbsp;
+  <img src="assets/screenshots/export-backup.png" width="22%" alt="Export & Encrypted Backup" />
+</p>
+<p align="center">
+  <sub>Budgets · Safe to Spend Breakdown · On-Device Financial Assistant Chat · CSV / PDF / AES-GCM Backup</sub>
 </p>
 
 ---
 
 ## Overview
 
-Outflow is a 100% offline, local-first personal finance app built for Indian Rupee (`INR`) workflows. Know where your money goes with exact integer-paise accounting, encrypted local storage, opt-in Indian bank SMS and UPI notification parsing, Safe to Spend daily budgeting, and on-device financial intelligence — without accounts, cloud sync, or network access. Full Manual Mode works with zero tracking permissions granted.
+Outflow is a 100% offline, local-first personal finance application built specifically for Indian Rupee (`INR`, `en-IN`) workflows. Track every outgoing spend and incoming rupee with exact integer-paise math, encrypted local storage, opt-in Indian bank SMS & UPI notification parsing on Android, on-device Vision receipt OCR & CSV import on iOS, Safe to Spend daily budgeting, interactive analytics, and a 100% on-device Financial Assistant chat — with **zero mandatory accounts, zero cloud databases, zero ads, and zero network permissions**.
+
+---
 
 ## Features
 
-- **Exact integer-paise math**: stores and computes all money as `Long` paise (`1 INR = 100 paise`) with 3-2-2 Indian number grouping — never `Float` or `Double`
-- **Opt-in SMS & UPI parsing**: parses Indian bank SMS (real-time and resumable historical import) and UPI notifications on-device, automatically rejecting OTPs, promos, balance-only alerts, collect requests, and failed payments
-- **Deterministic deduplication**: 3-outcome deduplication (`ConfidentDuplicate`, `UncertainDuplicate`, `Independent`) with own-account transfer detection, refund/reversal netting, and a Review Queue that preserves manual edits
-- **Safe to Spend budgeting**: leap-year-safe daily floor-math allowance, overall and per-category budgets, threshold alerts (50/75/90/100%/overspent), and savings goals
-- **On-device intelligence**: money leak detection, future balance estimation, recurring subscription clustering, daily money story, and deterministic local Q&A — zero cloud or external AI APIs
-- **Encrypted local storage**: 13 Room entities encrypted with SQLCipher 4.9.0 (16KB page-aligned for Android 15+) and hardware-backed AndroidKeyStore AES-GCM key wrapping
-- **Privacy & theming**: Light mode, Dark mode, runtime accent color, Private Mode (`₹ ••••••` masking), App Lock (PBKDF2 PIN + Biometrics), and `FLAG_SECURE` screenshot protection
-- **Portable exports & backups**: CSV, PDF, and password-encrypted backups (`PBKDF2WithHmacSHA256` + `AES/GCM/NoPadding`) designed for lossless offline migration to the future iOS client
+- **Exact integer-paise accounting (`Long` / `Int64`):** Stores and computes every rupee in integer paise (`1 INR = 100 paise`) with Indian 3-2-2 number grouping (`₹1,48,320`) — never `Float` or `Double`.
+- **Gross non-canceling income & expense tracking:** Every outgoing spend stays in **Expenses** and every incoming rupee stays in **Income** so you always see where money went and where it came from, while **Total Balance** reflects your exact live account balance.
+- **Safe to Spend daily budgeting:** Leap-year-safe floor-math daily allowance that deducts today's spending 1:1 down to `₹0 left today`, resets automatically at 12:00 AM local time, and sends local threshold alerts (50 / 75 / 90 / 100% / overspent).
+- **Interactive Analytics:** `Week / Month / Year` selector, animated tap/drag-interactive Category Donut, draggable Bézier Spending Trend pointer with haptic ticks & floating value pill, monthly Spending Heatmap, and AI-free period comparisons.
+- **100% On-Device Financial Assistant Chat:** Multi-turn local chat window over your encrypted ledger — ask about balances, categories, specific merchants, Safe to Spend, subscriptions, money leaks, forecasts, goals, or how Outflow works without sending a single byte off-device.
+- **Opt-in automatic ingestion (Android):** Real-time Indian bank SMS parsing, resumable historical SMS import, and strict allowlisted UPI notification parsing with 3-outcome deterministic deduplication and a Review Queue that preserves manual edits.
+- **Native iOS ingestion (iOS):** Manual entry, on-device **Apple Vision Receipt OCR** from payment screenshots, **Bank CSV Statement Import**, and lossless Android ↔ iOS encrypted backup restore.
+- **Multi-account, Subscriptions & Savings Goals:** Consolidated and per-account balances (`Reported` / `Calculated` / `Estimated`) with inline reconciliation, recurring subscription clustering & management, and non-duplicating savings goal allocations.
+- **Fluid native UI & Privacy:** 4-tab floating pill navigation with finger scrubbing, Light & Dark modes, runtime accent color, Private Mode (`₹ ••••••` with rolling blur reveal), 4-digit PIN (PBKDF2 + persistent brute-force lockout) + Biometrics/Face ID, and screenshot/recents protection.
+- **Portable Offline Export & Backup:** Formula-injection-safe CSV export, branded offline Monthly PDF report, and password-encrypted JSON v1 backup (`PBKDF2WithHmacSHA256` + `AES/GCM/NoPadding`) compatible between Android and iOS.
 
-## Supported banks & UPI apps
+---
 
-Backed by anonymized synthetic test fixtures in `shared/test-fixtures/`:
+## Download & Install (v1.0.0)
 
-- **Bank SMS**: SBI, HDFC Bank, ICICI Bank, Axis Bank, Federal Bank, Canara Bank, Kotak Mahindra Bank
-- **UPI notifications** (strict package allowlist): Google Pay (`com.google.android.apps.nbu.paisa.user`), PhonePe (`com.phonepe.app`), Paytm (`net.one97.paytm`), BHIM (`in.org.npci.upiapp`)
+Download the latest release binaries from the **[GitHub Releases](../../releases/latest)** page:
 
-Notifications from all other packages, ongoing notifications, and group summaries are dropped immediately.
+### Android (`Outflow-v1.0.0-android.apk`)
+- **Requirements:** Android 10+ (API 29–35).
+- **Install on phone:** Download `Outflow-v1.0.0-android.apk`, open it on your device, and allow installing from unknown sources (or install via USB: `adb install -r Outflow-v1.0.0-android.apk`).
+- **Optional tracking setup:** Full Manual Mode works with zero permissions. To enable bank SMS or UPI notification detection, grant permissions inside **Settings → Permissions** (Android 13+ sideloads may require tapping **App info → ⋮ → Allow restricted settings** once before enabling Notification Access or SMS).
 
-## How it works
+### iOS (`Outflow-v1.0.0-ios-unsigned.ipa`)
+- **Requirements:** iOS 17+ (`arm64` iPhone).
+- **Install (sideloading):** Because the GitHub Actions release artifact is an **unsigned `.ipa`**, sign and install it with your Apple ID using **AltStore**, **SideStore**, **Sideloadly**, or build directly from `ios/` in **Xcode** (`xcodegen generate`).
+- **Migrating from Android → iOS:** Export an encrypted backup in Android (**Settings → Export & Encrypted Backup**), AirDrop/transfer the `.outflow` file to your iPhone, and restore it inside iOS Outflow with the same passphrase.
 
-1. Opt-in listeners (`SmsBroadcastReceiver`, `PaymentNotificationListenerService`, `HistoricalSmsImportWorker`) receive incoming bank SMS and allowlisted UPI alerts locally
-2. Pure-Kotlin `:core-domain` parsers reject non-transactional messages, separate `Avl Bal` from transaction amounts, and extract `Long` paise, merchant, account, and UTR/RRN
-3. `MerchantNormalizer` and `CategoryClassifier` normalize merchant names and classify via user rules, exact maps, and keywords
-4. `DeterministicDeduplicator` and `TransferRefundDetector` merge cross-source duplicates, link internal transfers and refunds, and route uncertain matches to the Review Queue
-5. Structured records are written to the SQLCipher-encrypted Room database via unique `sourceEventFingerprint` hashes; raw message text is discarded immediately
+---
 
-## Data & security
+## Supported Banks & UPI Apps (Android Auto-Tracking)
 
-- **Zero network access**: no `INTERNET` permission in `AndroidManifest.xml`, no Firebase, Supabase, telemetry, ads, or accounts
-- **Encrypted at rest**: full-database AES-256 via SQLCipher 4.9.0, passphrase wrapped with AndroidKeyStore `AES/GCM/NoPadding` in `noBackupFilesDir`, and Android Auto Backup / device transfer disabled (`allowBackup="false"`)
-- **Zero raw message retention**: raw SMS bodies, unrelated notifications, OTPs, MPINs, card numbers, CVVs, and plaintext App Lock PINs are never persisted or logged
-- **Private notifications**: all alert channels use `VISIBILITY_PRIVATE` so financial amounts never leak on the lock screen
+Backed by sanitized synthetic test fixtures in `shared/test-fixtures/`:
 
-## Permissions
+- **Bank SMS templates:** SBI, HDFC Bank, ICICI Bank, Axis Bank, Federal Bank, Canara Bank, Kotak Mahindra Bank (plus generic fallback & Review Queue).
+- **UPI notification allowlist:** Google Pay (`com.google.android.apps.nbu.paisa.user`), PhonePe (`com.phonepe.app`), Paytm (`net.one97.paytm`), BHIM (`in.org.npci.upiapp`).
 
-All permissions are optional and requested progressively. Outflow runs in Full Manual Mode if every tracking permission is declined.
+OTPs, promotional messages, balance-only alerts, collect requests, failed/pending payments, ongoing notifications, and unrelated apps are rejected immediately.
 
-| Permission | Purpose | Required |
+---
+
+## Security & Privacy Guarantees
+
+- **Zero network access:** No `INTERNET` permission in `AndroidManifest.xml`, zero `URLSession` or remote SDKs in `ios/Sources/`, zero Firebase/Supabase/ads/telemetry.
+- **Encrypted at rest:**
+  - **Android:** SQLCipher 4.9.0 full-database AES-256 encryption (16KB page-aligned) with an `AndroidKeyStore` AES-GCM wrapped key in `noBackupFilesDir`, plus `android:allowBackup="false"` and explicit cloud/device-transfer exclusion rules.
+  - **iOS:** Keychain-backed (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`) AES-256-GCM vault written atomically with `.completeFileProtection` and `isExcludedFromBackup = true` (excluded from iCloud backups).
+- **Brute-force hardened App Lock:** 4-digit PIN hashed with `PBKDF2WithHmacSHA256` (120,000 rounds, 16-byte random salt, constant-time comparison) + persistent exponential lockout across app restarts (5 fails → 30s, 8 → 120s, 10+ → 300s) + Biometrics / Face ID.
+- **Zero raw message retention:** Raw SMS bodies, notification text, OTPs, PINs, and passphrases are never persisted or logged; sensitive byte buffers are zeroized after use.
+- **Tamper & DoS hardened import/export:** 25 MB bounded backup stream cap, 10 MB / 50,000-row CSV cap, strict KDF iteration bounds (`100,000–1,000,000`), restored payload invariant validation, and leading-space-aware CSV formula neutralization.
+
+---
+
+## Platform Matrix
+
+| Capability | Android (`android/`) | iOS (`ios/`) |
 |---|---|---|
-| `RECEIVE_SMS` | Real-time Indian bank transaction SMS parsing | Optional (off by default) |
-| `READ_SMS` | User-triggered resumable Historical SMS Import | Optional (off by default) |
-| `BIND_NOTIFICATION_LISTENER_SERVICE` | Read alerts exclusively from allowlisted UPI apps | Optional (off by default) |
-| `POST_NOTIFICATIONS` | Budget threshold alerts and optional Daily Money Story | Optional |
-| `USE_BIOMETRIC` | Fingerprint / Face Unlock via `BiometricPrompt` | Optional |
+| Core ledger, Safe to Spend, Analytics, Budgets, Assistant Chat | Native Kotlin / Jetpack Compose | Native Swift / SwiftUI (`OutflowCore`) |
+| Encrypted local storage | Room + SQLCipher 4.9.0 + AndroidKeyStore | AES-256-GCM Vault + Keychain + FileProtection |
+| Biometric & PIN lock | BiometricPrompt + PBKDF2 PIN | LocalAuthentication (Face ID / Touch ID) + PBKDF2 PIN |
+| Automatic transaction ingestion | Opt-in Bank SMS, Historical Import, UPI Notifications | On-Device Vision Receipt OCR, Bank CSV Import, Manual Entry |
+| Encrypted cross-platform backup (`outflow-backup-v1`) | Supported | Supported (100% lossless interop) |
 
-## Requirements
+---
 
-- JDK 17
-- Android SDK 35 (`compileSdk = 35`, `minSdk = 29`)
-- ADB (optional, for installing onto a USB-connected device)
+## Build & Test from Source
 
-## Build & test
-
-From `android/` (use `./gradlew` on macOS/Linux):
+### Android (Windows / macOS / Linux)
+Prerequisites: **JDK 17**, **Android SDK 35** (`compileSdk = 35`, `minSdk = 29`).
 
 ```powershell
-# Run pure JVM domain & financial vector unit tests
-.\gradlew.bat :core-domain:test
+# Run pure-Kotlin financial, parser, dedup & intelligence unit tests
+.\android\gradlew.bat -p android :core-domain:test
 
-# Run Android unit tests
-.\gradlew.bat :app:testDebugUnitTest
+# Run Android unit tests & lint
+.\android\gradlew.bat -p android :app:testDebugUnitTest :app:lintDebug
 
 # Assemble debug APK
-.\gradlew.bat :app:assembleDebug
+.\android\gradlew.bat -p android :app:assembleDebug
 ```
 
-Install and launch on a connected Android device:
+### iOS (macOS 14+ / Xcode 16+ / Swift 5.9+)
+```bash
+cd ios
 
-```powershell
-adb install -r android\app\build\outputs\apk\debug\app-debug.apk
-adb shell monkey -p com.outflow.finance.debug -c android.intent.category.LAUNCHER 1
+# Run pure-Swift OutflowCore unit tests
+swift test --filter OutflowCoreTests
+
+# Generate Xcode project & build
+brew install xcodegen
+xcodegen generate
+open Outflow.xcodeproj
 ```
 
-## Platform support
+---
 
-| Platform | Status |
-|---|---|
-| Android 10+ (API 29–35) | Supported (Kotlin / Jetpack Compose) |
-| iOS | Planned (`ios/` — native Swift / SwiftUI, see [iOS Roadmap](docs/ios-roadmap.md)) |
+## Known Limitations
 
-## Known limitations
+- **Android sideload vs Play Store:** Direct builds include `RECEIVE_SMS` / `READ_SMS` for personal bank SMS tracking; a future Google Play Store flavor should strip SMS permissions and rely on UPI notifications, CSV import, and Manual Mode.
+- **OEM battery optimization:** Aggressive OEM battery savers (MIUI, ColorOS, FunTouchOS, OneUI Sleeping Apps) may suspend `NotificationListenerService` unless Outflow is excluded from battery optimization.
+- **iOS background SMS/notification reading:** Restricted by Apple platform policy; Outflow iOS uses Apple-sanctioned Vision Receipt OCR, CSV statement import, Manual Entry, and encrypted backup restore (Shortcuts / App Intents & Share Extension tracked for v1.1).
 
-- **Untested & non-English SMS**: banks outside the 7 tested templates fall back to generic regexes or the Review Queue; v1 patterns target English Indian bank SMS
-- **OEM battery savers**: aggressive OEM power managers (MIUI, ColorOS, FunTouchOS) can suspend `NotificationListenerService` unless Outflow is exempted from battery optimization
-- **Google Play SMS policy**: direct/sideload builds include `RECEIVE_SMS` and `READ_SMS`; a Play Store distribution flavor should strip SMS permissions and rely on UPI notifications, CSV import, and Manual Mode
+---
 
-## Repository structure
+## Repository Structure
 
 ```text
 outflow/
 ├── android/                  # Native Android app (Kotlin, Jetpack Compose, Hilt, Room, SQLCipher)
 │   ├── core-domain/          # Pure Kotlin JVM financial math, parsers, dedup & local intelligence
-│   └── app/                  # Android UI, encrypted DB, ingestion receivers/services, export/backup
-├── ios/                      # Reserved for future native Swift / SwiftUI client (see docs/ios-roadmap.md)
-├── shared/                   # Cross-platform contracts shared by Android & future iOS
-│   ├── design-tokens/        # tokens.json (Light/Dark/Semantic/Category palettes, type, radii, spacing)
-│   ├── schemas/              # export-v1.schema.json & backup-v1.schema.json
-│   ├── specifications/       # financial-math.md & platform-capabilities.md
-│   └── test-fixtures/        # financial-vectors.json, sms-fixtures.json, notification-fixtures.json
-├── assets/                   # Brand assets (logo.png)
-└── docs/                     # Architecture, database, transaction engine, privacy & iOS roadmap docs
+│   └── app/                  # Compose UI, encrypted Room DB, Keystore security, ingestion, export
+├── ios/                      # Native iOS app (Swift 5.9, SwiftUI, Swift Charts, Vision OCR, CryptoKit)
+│   ├── Sources/OutflowCore/  # Pure Swift domain parity with Android :core-domain
+│   ├── Sources/Outflow/      # 18-screen SwiftUI app, Keychain security & encrypted vault
+│   └── Tests/OutflowCoreTests/
+├── shared/                   # Cross-platform tokens, JSON schemas, math specs & synthetic test fixtures
+├── assets/                   # Official logo & README screenshots
+├── docs/                     # Architecture, DB, engine, privacy, UI/UX flow & iOS roadmap docs
+├── .github/workflows/        # Automated Android & iOS CI builds
+├── CHANGELOG.md              # Release changelog
+└── AGENTS.md                 # Contributor & AI agent collaboration guide
 ```
 
 ## Documentation
 
-- [Architecture](docs/architecture.md) — Clean two-module design (`:core-domain` + `:app`), MVVM UDF, Swift/SwiftUI 1:1 mapping
-- [Database & Encryption](docs/database.md) — 13 Room entities, `Long` paise convention, SQLCipher 4.9.0 (16KB page-aligned) + AndroidKeyStore AES-GCM
-- [Transaction Engine](docs/transaction-engine.md) — Indian bank SMS & UPI notification pipeline, rejection rules, 3-outcome deduplication, transfer & refund linking
-- [Privacy & Release Guide](docs/privacy.md) — Zero-cloud checklist, encryption inventory, permissions disclosure, Play Store SMS policy, release signing
-- [iOS Roadmap](docs/ios-roadmap.md) — Native Swift/SwiftUI plan, `xtool` compatibility analysis, iOS-native ingestion & Android-to-iOS encrypted migration
-- [Financial Math Specification](shared/specifications/financial-math.md) — Integer paise arithmetic, Indian grouping, Safe to Spend floor math
-- [Platform Capabilities](shared/specifications/platform-capabilities.md) — Android vs iOS capability matrix
+- [Changelog](CHANGELOG.md) — Full v1.0.0 release notes & security hardening summary
+- [UI/UX Flow & SwiftUI Reference](docs/ui-ux-flow.md) — End-to-end 18-screen navigation graph, motion specs & iOS mapping
+- [Architecture](docs/architecture.md) — Clean modular design, MVVM UDF, Swift/SwiftUI parity
+- [Database & Encryption](docs/database.md) — 13 Room entities, `Long` paise convention, SQLCipher 4.9.0 + AndroidKeyStore
+- [Transaction Engine](docs/transaction-engine.md) — Bank SMS & UPI notification pipeline, deduplication, transfer/refund linking
+- [Privacy & Release Guide](docs/privacy.md) — Zero-cloud checklist, encryption inventory, permissions & release signing
+- [iOS Roadmap](docs/ios-roadmap.md) — Native SwiftUI architecture, `xtool` notes & Android-to-iOS migration
+- [Financial Math Spec](shared/specifications/financial-math.md) — Integer paise arithmetic, Indian grouping & Safe to Spend floor math

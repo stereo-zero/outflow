@@ -172,7 +172,8 @@ enum OutflowSecurity {
     // MARK: - PBKDF2 Helper
 
     static func derivePBKDF2(password: String, salt: Data, iterations: UInt32, keyLength: Int) -> Data? {
-        guard let passwordData = password.data(using: .utf8) else { return nil }
+        guard var passwordData = password.data(using: .utf8) else { return nil }
+        defer { passwordData.resetBytes(in: 0..<passwordData.count) }
         var derived = Data(count: keyLength)
         let status = derived.withUnsafeMutableBytes { derivedPtr in
             salt.withUnsafeBytes { saltPtr in
