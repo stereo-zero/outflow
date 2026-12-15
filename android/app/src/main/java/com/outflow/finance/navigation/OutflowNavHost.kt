@@ -2,22 +2,34 @@ package com.outflow.finance.navigation
 
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.util.lerp
+import kotlin.math.absoluteValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -264,46 +276,59 @@ fun OutflowNavHost(
     val shellState by shellViewModel.uiState.collectAsStateWithLifecycle()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val scope = rememberCoroutineScope()
 
     val startDestination = remember {
         if (onboardingCompleted) OutflowRoutes.HOME else OutflowRoutes.WELCOME
     }
 
-    val selectedTab: OutflowTab? = when {
-        currentRoute == OutflowRoutes.HOME -> OutflowTab.HOME
-        currentRoute?.startsWith(OutflowRoutes.TRANSACTIONS) == true -> OutflowTab.TRANSACTIONS
-        currentRoute == OutflowRoutes.ANALYTICS -> OutflowTab.ANALYTICS
-        currentRoute == OutflowRoutes.BUDGETS -> OutflowTab.BUDGETS
-        else -> null
-    }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { OutflowTab.entries.size })
+    var transactionsFilterCategoryId by remember { mutableStateOf<String?>(null) }
 
-    fun navigateToTab(tab: OutflowTab) {
-        val route = when (tab) {
-            OutflowTab.HOME -> OutflowRoutes.HOME
-            OutflowTab.TRANSACTIONS -> OutflowRoutes.transactions()
-            OutflowTab.ANALYTICS -> OutflowRoutes.ANALYTICS
-            OutflowTab.BUDGETS -> OutflowRoutes.BUDGETS
-        }
-        navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
-            launchSingleTop = true
-            restoreState = true
-        }
+    val isMainTabsRoute = currentRoute == OutflowRoutes.HOME
+    val selectedTab: OutflowTab? = if (isMainTabsRoute) {
+        OutflowTab.entries.getOrElse(pagerState.currentPage) { OutflowTab.HOME }
+    } else {
+        null
     }
 
     val reducedMotion = shellState.preferences.reducedMotion
-    // Apple UIKit / SwiftUI fluid ease-out curve
-    val appleEaseOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val iosPushEase = remember { CubicBezierEasing(0.28f, 0.11f, 0.25f, 1f) }
 
-    fun routeTabIndex(route: String?): Int = when {
-        route == OutflowRoutes.HOME -> 0
-        route?.startsWith(OutflowRoutes.TRANSACTIONS) == true -> 1
-        route == OutflowRoutes.ANALYTICS -> 2
-        route == OutflowRoutes.BUDGETS -> 3
-        else -> -1
+    // Apple WWDC "Designing Fluid Interfaces" spring specs:
+    // Critically-damped / near-critically-damped springs preserve velocity & feel organic
+    val iosPushOffsetSpring = remember {
+        spring<IntOffset>(dampingRatio = 0.94f, stiffness = 360f)
+    }
+    val iosPushScaleSpring = remember {
+        spring<Float>(dampingRatio = 0.94f, stiffness = 360f)
+    }
+    val iosModalOffsetSpring = remember {
+        spring<IntOffset>(dampingRatio = 0.86f, stiffness = 320f)
+    }
+    val iosModalScaleSpring = remember {
+        spring<Float>(dampingRatio = 0.86f, stiffness = 320f)
+    }
+    val iosTabSpring = remember {
+        spring<Float>(dampingRatio = 0.90f, stiffness = 360f)
+    }
+
+    fun navigateToTab(tab: OutflowTab, categoryFilterId: String? = null) {
+        if (tab == OutflowTab.TRANSACTIONS) {
+            transactionsFilterCategoryId = categoryFilterId
+        }
+        if (currentRoute != OutflowRoutes.HOME) {
+            navController.popBackStack(OutflowRoutes.HOME, inclusive = false)
+        }
+        scope.launch {
+            if (reducedMotion) {
+                pagerState.scrollToPage(tab.ordinal)
+            } else {
+                pagerState.animateScrollToPage(
+                    page = tab.ordinal,
+                    animationSpec = iosTabSpring
+                )
+            }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -313,81 +338,63 @@ fun OutflowNavHost(
             modifier = Modifier.fillMaxSize(),
             enterTransition = {
                 if (reducedMotion) {
-                    fadeIn(tween(150))
+                    fadeIn(tween(140))
                 } else {
-                    val fromIdx = routeTabIndex(initialState.destination.route)
-                    val toIdx = routeTabIndex(targetState.destination.route)
                     val targetRoute = targetState.destination.route
                     when {
-                        // Modal slide-up for Add Expense
+                        // Authentic iOS Modal Card Sheet slide-up for Add Expense
                         targetRoute?.startsWith(OutflowRoutes.ADD_EXPENSE) == true ->
-                            slideInVertically(tween(340, easing = appleEaseOut)) { it } +
-                                fadeIn(tween(220))
-                        // Directional fluid glide between primary tabs (Home <-> Transactions <-> Analytics <-> Budgets)
-                        fromIdx >= 0 && toIdx >= 0 -> {
-                            val dir = if (toIdx >= fromIdx) 1 else -1
-                            slideInHorizontally(tween(300, easing = appleEaseOut)) { fullWidth ->
-                                (fullWidth * 0.18f * dir).toInt()
-                            } + fadeIn(tween(240, easing = appleEaseOut))
-                        }
-                        // Apple iOS push from right for detail & settings screens
+                            slideInVertically(iosModalOffsetSpring) { it } + fadeIn(tween(180))
+                        // Authentic iOS UINavigationController spring push from right
                         else ->
-                            slideInHorizontally(tween(340, easing = iosPushEase)) { it } +
-                                fadeIn(tween(200))
+                            slideInHorizontally(iosPushOffsetSpring) { it } + fadeIn(tween(160))
                     }
                 }
             },
             exitTransition = {
                 if (reducedMotion) {
-                    fadeOut(tween(150))
+                    fadeOut(tween(140))
                 } else {
-                    val fromIdx = routeTabIndex(initialState.destination.route)
-                    val toIdx = routeTabIndex(targetState.destination.route)
                     val targetRoute = targetState.destination.route
                     when {
+                        // iOS modal background recess: scale down to 0.92x + dim
                         targetRoute?.startsWith(OutflowRoutes.ADD_EXPENSE) == true ->
-                            fadeOut(tween(260), targetAlpha = 0.88f)
-                        fromIdx >= 0 && toIdx >= 0 -> {
-                            val dir = if (toIdx >= fromIdx) -1 else 1
-                            slideOutHorizontally(tween(280, easing = appleEaseOut)) { fullWidth ->
-                                (fullWidth * 0.12f * dir).toInt()
-                            } + fadeOut(tween(220))
-                        }
-                        // Classic iOS 28% parallax push-back on underlying screen
+                            scaleOut(iosModalScaleSpring, targetScale = 0.92f) +
+                                fadeOut(tween(240), targetAlpha = 0.72f)
+                        // iOS UINavigationController 30% parallax push-back + subtle depth scale
                         else ->
-                            slideOutHorizontally(tween(340, easing = iosPushEase)) { fullWidth ->
-                                -(fullWidth * 0.28f).toInt()
-                            } + fadeOut(tween(280), targetAlpha = 0.86f)
+                            slideOutHorizontally(iosPushOffsetSpring) { -(it * 0.30f).toInt() } +
+                                scaleOut(iosPushScaleSpring, targetScale = 0.96f) +
+                                fadeOut(tween(240), targetAlpha = 0.84f)
                     }
                 }
             },
             popEnterTransition = {
                 if (reducedMotion) {
-                    fadeIn(tween(150))
+                    fadeIn(tween(140))
                 } else {
                     val fromRoute = initialState.destination.route
                     when {
                         fromRoute?.startsWith(OutflowRoutes.ADD_EXPENSE) == true ->
-                            fadeIn(tween(260))
+                            scaleIn(iosModalScaleSpring, initialScale = 0.92f) +
+                                fadeIn(tween(240), initialAlpha = 0.72f)
                         else ->
-                            slideInHorizontally(tween(340, easing = iosPushEase)) { fullWidth ->
-                                -(fullWidth * 0.28f).toInt()
-                            } + fadeIn(tween(260), initialAlpha = 0.86f)
+                            slideInHorizontally(iosPushOffsetSpring) { -(it * 0.30f).toInt() } +
+                                scaleIn(iosPushScaleSpring, initialScale = 0.96f) +
+                                fadeIn(tween(220), initialAlpha = 0.84f)
                     }
                 }
             },
             popExitTransition = {
                 if (reducedMotion) {
-                    fadeOut(tween(150))
+                    fadeOut(tween(140))
                 } else {
                     val fromRoute = initialState.destination.route
                     when {
                         fromRoute?.startsWith(OutflowRoutes.ADD_EXPENSE) == true ->
-                            slideOutVertically(tween(300, easing = appleEaseOut)) { it } +
-                                fadeOut(tween(200))
+                            slideOutVertically(iosModalOffsetSpring) { it } + fadeOut(tween(180))
                         else ->
-                            slideOutHorizontally(tween(340, easing = iosPushEase)) { it } +
-                                fadeOut(tween(220))
+                            slideOutHorizontally(iosPushOffsetSpring) { it } + fadeOut(tween(180))
                     }
                 }
             }
@@ -436,48 +443,55 @@ fun OutflowNavHost(
             }
 
             composable(OutflowRoutes.HOME) {
-                HomeScreen(
-                    onAddExpense = { navController.navigate(OutflowRoutes.addExpense()) },
-                    onOpenAnalytics = { navigateToTab(OutflowTab.ANALYTICS) },
-                    onOpenSafeToSpend = { navController.navigate(OutflowRoutes.SAFE_TO_SPEND) },
-                    onOpenTransactions = { navigateToTab(OutflowTab.TRANSACTIONS) },
-                    onOpenTransactionDetail = { id -> navController.navigate(OutflowRoutes.paymentDetail(id)) },
-                    onOpenAccounts = { navController.navigate(OutflowRoutes.ACCOUNTS) },
-                    onOpenInsights = { navController.navigate(OutflowRoutes.INSIGHTS) },
-                    onOpenSettings = { navController.navigate(OutflowRoutes.SETTINGS) }
-                )
-            }
-
-            composable(
-                route = OutflowRoutes.TRANSACTIONS_PATTERN,
-                arguments = listOf(
-                    navArgument("categoryId") {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
+                // Gesture-driven fluid HorizontalPager keeps adjacent tabs warm for 1:1 iOS swipe & zero-lag tap glide
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 1,
+                    userScrollEnabled = !reducedMotion,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                        .absoluteValue
+                        .coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                if (!reducedMotion) {
+                                    val scale = lerp(1f, 0.965f, pageOffset)
+                                    scaleX = scale
+                                    scaleY = scale
+                                    alpha = lerp(1f, 0.78f, pageOffset)
+                                }
+                            }
+                    ) {
+                        when (OutflowTab.entries[page]) {
+                            OutflowTab.HOME -> HomeScreen(
+                                onAddExpense = { navController.navigate(OutflowRoutes.addExpense()) },
+                                onOpenAnalytics = { navigateToTab(OutflowTab.ANALYTICS) },
+                                onOpenSafeToSpend = { navController.navigate(OutflowRoutes.SAFE_TO_SPEND) },
+                                onOpenTransactions = { navigateToTab(OutflowTab.TRANSACTIONS) },
+                                onOpenTransactionDetail = { id -> navController.navigate(OutflowRoutes.paymentDetail(id)) },
+                                onOpenAccounts = { navController.navigate(OutflowRoutes.ACCOUNTS) },
+                                onOpenInsights = { navController.navigate(OutflowRoutes.INSIGHTS) },
+                                onOpenSettings = { navController.navigate(OutflowRoutes.SETTINGS) }
+                            )
+                            OutflowTab.TRANSACTIONS -> TransactionsScreen(
+                                onAddExpense = { navController.navigate(OutflowRoutes.addExpense()) },
+                                onOpenTransactionDetail = { id -> navController.navigate(OutflowRoutes.paymentDetail(id)) },
+                                initialCategoryId = transactionsFilterCategoryId
+                            )
+                            OutflowTab.ANALYTICS -> AnalyticsScreen(
+                                onOpenCategoryTransactions = { catId ->
+                                    navigateToTab(OutflowTab.TRANSACTIONS, categoryFilterId = catId)
+                                }
+                            )
+                            OutflowTab.BUDGETS -> BudgetsScreen(
+                                onOpenSafeToSpend = { navController.navigate(OutflowRoutes.SAFE_TO_SPEND) }
+                            )
+                        }
                     }
-                )
-            ) { entry ->
-                val initialCategoryId = entry.arguments?.getString("categoryId")
-                TransactionsScreen(
-                    onAddExpense = { navController.navigate(OutflowRoutes.addExpense()) },
-                    onOpenTransactionDetail = { id -> navController.navigate(OutflowRoutes.paymentDetail(id)) },
-                    initialCategoryId = initialCategoryId
-                )
-            }
-
-            composable(OutflowRoutes.ANALYTICS) {
-                AnalyticsScreen(
-                    onOpenCategoryTransactions = { catId ->
-                        navController.navigate(OutflowRoutes.transactions(catId))
-                    }
-                )
-            }
-
-            composable(OutflowRoutes.BUDGETS) {
-                BudgetsScreen(
-                    onOpenSafeToSpend = { navController.navigate(OutflowRoutes.SAFE_TO_SPEND) }
-                )
+                }
             }
 
             composable(
@@ -589,21 +603,26 @@ fun OutflowNavHost(
         AnimatedVisibility(
             visible = selectedTab != null,
             enter = if (reducedMotion) {
-                fadeIn(tween(150))
+                fadeIn(tween(140))
             } else {
-                slideInVertically(tween(280, easing = appleEaseOut)) { it } + fadeIn(tween(200))
+                slideInVertically(
+                    spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+                ) { it } + fadeIn(tween(180))
             },
             exit = if (reducedMotion) {
-                fadeOut(tween(150))
+                fadeOut(tween(140))
             } else {
-                slideOutVertically(tween(220, easing = appleEaseOut)) { it } + fadeOut(tween(160))
+                slideOutVertically(
+                    spring(dampingRatio = 0.94f, stiffness = Spring.StiffnessMedium)
+                ) { it } + fadeOut(tween(150))
             },
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             if (selectedTab != null) {
                 FloatingPillNavBar(
                     selectedTab = selectedTab,
-                    onSelectTab = ::navigateToTab
+                    selectedPageProgress = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+                    onSelectTab = { tab -> navigateToTab(tab) }
                 )
             }
         }

@@ -72,8 +72,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -106,6 +112,31 @@ enum class OutflowTab(
     BUDGETS("Budgets", Icons.Outlined.AccountBalanceWallet, Icons.Rounded.AccountBalanceWallet)
 }
 
+/**
+ * 0ms tactile iOS spring press-down feedback (WWDC "Designing Fluid Interfaces").
+ */
+fun Modifier.iosPressScale(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.965f,
+    interactionSource: MutableInteractionSource? = null
+): Modifier = composed {
+    if (!enabled) return@composed this
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.65f,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "iosPressScale"
+    )
+    this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
 @Composable
 fun OutflowPrimaryButton(
     text: String,
@@ -116,6 +147,8 @@ fun OutflowPrimaryButton(
     trailingIcon: ImageVector? = null
 ) {
     val colors = OutflowTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(OutflowDimens.ButtonRadius)
     val brush = if (enabled) {
         Brush.horizontalGradient(listOf(colors.accentPrimary, colors.accentSecondary))
@@ -125,10 +158,20 @@ fun OutflowPrimaryButton(
 
     Box(
         modifier = modifier
+            .iosPressScale(enabled = enabled, pressedScale = 0.96f, interactionSource = interactionSource)
             .heightIn(min = 52.dp)
             .clip(shape)
             .background(brush)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+            )
             .padding(horizontal = 24.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -204,10 +247,24 @@ fun OutflowCard(
 ) {
     val colors = OutflowTheme.colors
     val shape = RoundedCornerShape(OutflowDimens.CardRadius)
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .iosPressScale(pressedScale = 0.978f, interactionSource = interactionSource)
+                        .clip(shape)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = onClick
+                        )
+                } else {
+                    Modifier
+                }
+            ),
         shape = shape,
         color = colors.surface,
         border = BorderStroke(1.dp, colors.divider.copy(alpha = if (colors.isDark) 0.7f else 0.85f)),
@@ -221,9 +278,11 @@ fun OutflowCard(
 fun FloatingPillNavBar(
     selectedTab: OutflowTab,
     onSelectTab: (OutflowTab) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedPageProgress: Float? = null
 ) {
     val colors = OutflowTheme.colors
+    val haptic = LocalHapticFeedback.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -252,21 +311,29 @@ fun FloatingPillNavBar(
                 val tabCount = OutflowTab.entries.size
                 val tabWidth = maxWidth / tabCount
                 val selectedIndex = OutflowTab.entries.indexOf(selectedTab).coerceAtLeast(0)
-                val indicatorOffset by animateDpAsState(
-                    targetValue = tabWidth * selectedIndex,
+                val targetProgress = (selectedPageProgress ?: selectedIndex.toFloat())
+                    .coerceIn(0f, (tabCount - 1).toFloat())
+                val animatedOffset by animateDpAsState(
+                    targetValue = tabWidth * targetProgress,
                     animationSpec = spring(
-                        dampingRatio = 0.78f,
-                        stiffness = Spring.StiffnessMediumLow
+                        dampingRatio = 0.82f,
+                        stiffness = Spring.StiffnessMedium
                     ),
                     label = "pillIndicatorOffset"
                 )
+                // When driven by live pager gesture, track 1:1 with zero lag; otherwise spring smoothly
+                val effectiveOffset = if (selectedPageProgress != null) tabWidth * targetProgress else animatedOffset
+                // Subtle liquid stretch during movement between tabs
+                val frac = abs(targetProgress - targetProgress.toInt())
+                val motionStretch = 1f + (if (frac > 0.5f) 1f - frac else frac) * 0.14f
 
-                // Fluid sliding Apple-style pill highlight
+                // Fluid liquid iOS pill highlight
                 Box(
                     modifier = Modifier
-                        .offset(x = indicatorOffset)
+                        .offset(x = effectiveOffset)
                         .width(tabWidth)
                         .height(50.dp)
+                        .graphicsLayer { scaleX = motionStretch }
                         .clip(RoundedCornerShape(999.dp))
                         .background(colors.accentSoft)
                 )
@@ -278,15 +345,16 @@ fun FloatingPillNavBar(
                 ) {
                     OutflowTab.entries.forEach { tab ->
                         val isSelected = tab == selectedTab
+                        val tabInteraction = remember { MutableInteractionSource() }
                         val tint by animateColorAsState(
                             targetValue = if (isSelected) colors.accentPrimary else colors.inkMuted,
-                            animationSpec = tween(durationMillis = 220),
+                            animationSpec = tween(durationMillis = 180),
                             label = "tabTint"
                         )
                         val iconScale by animateFloatAsState(
                             targetValue = if (isSelected) 1.08f else 1f,
                             animationSpec = spring(
-                                dampingRatio = 0.65f,
+                                dampingRatio = 0.62f,
                                 stiffness = Spring.StiffnessMedium
                             ),
                             label = "tabScale"
@@ -294,13 +362,23 @@ fun FloatingPillNavBar(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
+                                .iosPressScale(pressedScale = 0.92f, interactionSource = tabInteraction)
                                 .heightIn(min = 50.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .semantics {
                                     selected = isSelected
                                     contentDescription = tab.label
                                 }
-                                .clickable(role = Role.Tab) { onSelectTab(tab) }
+                                .clickable(
+                                    interactionSource = tabInteraction,
+                                    indication = null,
+                                    role = Role.Tab
+                                ) {
+                                    if (!isSelected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onSelectTab(tab)
+                                }
                                 .padding(vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
