@@ -1,6 +1,7 @@
 package com.outflow.finance.feature.analytics
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -71,7 +72,7 @@ fun AnalyticsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = OutflowTheme.colors
-    var selectedSliceId by remember { mutableStateOf<String?>(null) }
+    var selectedSliceId by remember(state.period, state.periodOffset) { mutableStateOf<String?>(null) }
     var selectedHeatmapDay by remember { mutableStateOf<Int?>(null) }
 
     Column(
@@ -182,29 +183,36 @@ fun AnalyticsScreen(
                             ),
                             masked = state.privateMode,
                             selectedSliceId = selectedSliceId,
-                            onSelectSlice = { id ->
-                                selectedSliceId = id
-                                onOpenCategoryTransactions(id)
-                            }
+                            onSelectSlice = { id -> selectedSliceId = id },
+                            onOpenSlice = { id -> onOpenCategoryTransactions(id) },
+                            formatAmount = { IndianRupeeFormatter.formatPaise(it, masked = state.privateMode) }
                         )
                     }
 
                     if (state.categorySlices.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(18.dp))
                         state.categorySlices.forEachIndexed { idx, slice ->
+                            val isSelected = selectedSliceId == slice.categoryId
+                            val sliceColor = parseHexColor(slice.colorHex, colors.accentPrimary)
+                            val rowBg by animateColorAsState(
+                                targetValue = if (isSelected) sliceColor.copy(alpha = 0.12f) else colors.surface.copy(alpha = 0f),
+                                animationSpec = tween(220),
+                                label = "analyticsLegendRowBg_${slice.categoryId}"
+                            )
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
+                                    .background(rowBg)
                                     .clickable { onOpenCategoryTransactions(slice.categoryId) }
-                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                                    .padding(vertical = 10.dp, horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(10.dp)
+                                        .size(if (isSelected) 12.dp else 10.dp)
                                         .clip(CircleShape)
-                                        .background(parseHexColor(slice.colorHex, colors.accentPrimary))
+                                        .background(sliceColor)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
