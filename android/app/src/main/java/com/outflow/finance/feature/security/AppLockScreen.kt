@@ -1,8 +1,15 @@
 package com.outflow.finance.feature.security
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -30,23 +38,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.outflow.finance.core.designsystem.OutflowLogoMark
 import com.outflow.finance.core.designsystem.OutflowTheme
+import com.outflow.finance.core.designsystem.iosPressScale
 import com.outflow.finance.core.security.BiometricAuthHelper
 import com.outflow.finance.core.security.PinHashManager
 import com.outflow.finance.core.security.PinVerificationResult
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun AppLockScreen(
@@ -62,12 +76,24 @@ fun AppLockScreen(
     val context = LocalContext.current
     val activity = context as? FragmentActivity
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
 
     var enteredPin by remember { mutableStateOf("") }
+    var isUnlocking by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var lockoutMillis by remember { mutableLongStateOf(pinHashManager.remainingLockoutMillis()) }
+    val pinShakeOffset = remember { Animatable(0f) }
     val canBiometric = remember(context, biometricEnabled) {
         biometricEnabled && biometricAuthHelper.canAuthenticate(context, allowDeviceCredential = true)
+    }
+
+    fun triggerShake() {
+        scope.launch {
+            pinShakeOffset.snapTo(0f)
+            listOf(-18f, 16f, -12f, 8f, 0f).forEach { target ->
+                pinShakeOffset.animateTo(target, tween(45))
+            }
+        }
     }
 
     fun triggerBiometric() {
@@ -78,7 +104,10 @@ fun AppLockScreen(
             title = "Unlock Outflow",
             subtitle = "Verify your identity to access your finances",
             allowDeviceCredential = true,
-            onSuccess = onUnlocked,
+            onSuccess = {
+                isUnlocking = true
+                onUnlocked()
+            },
             onError = { _, msg ->
                 if (msg.isNotBlank()) errorText = msg
             }
@@ -103,17 +132,26 @@ fun AppLockScreen(
         when (val result = pinHashManager.verifyPin(pin, pinHash, pinSalt)) {
             PinVerificationResult.Success -> {
                 errorText = null
-                onUnlocked()
+                isUnlocking = true
+                scope.launch {
+                    // Brief confirmation beat so the 4th dot fills & glows before lifting into Home
+                    delay(150L)
+                    onUnlocked()
+                }
             }
             is PinVerificationResult.Invalid -> {
                 enteredPin = ""
                 errorText = "Incorrect PIN. ${result.remainingAttemptsBeforeLockout} attempts remaining."
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                triggerShake()
             }
             is PinVerificationResult.LockedOut -> {
                 enteredPin = ""
                 lockoutMillis = result.remainingLockoutMillis
                 val secs = ((result.remainingLockoutMillis + 999L) / 1000L).coerceAtLeast(1L)
                 errorText = "Too many attempts. Try again in ${secs}s."
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                triggerShake()
             }
         }
     }
@@ -150,17 +188,51 @@ fun AppLockScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.offset { IntOffset(pinShakeOffset.value.roundToInt(), 0) }
+            ) {
                 repeat(4) { index ->
-                    val filled = index < enteredPin.length
+                    val filled = index < enteredPin.length || isUnlocking
+                    val dotScale by animateFloatAsState(
+                        targetValue = when {
+                            isUnlocking -> 1.18f
+                            filled -> 1.12f
+                            else -> 1f
+                        },
+                        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+                        label = "pinDotScale_$index"
+                    )
+                    val dotColor by animateColorAsState(
+                        targetValue = when {
+                            isUnlocking -> colors.income
+                            filled -> colors.accentPrimary
+                            else -> colors.backgroundSecondary
+                        },
+                        animationSpec = tween(140),
+                        label = "pinDotColor_$index"
+                    )
+                    val borderColor by animateColorAsState(
+                        targetValue = when {
+                            isUnlocking -> colors.income
+                            filled -> colors.accentPrimary
+                            else -> colors.divider
+                        },
+                        animationSpec = tween(140),
+                        label = "pinDotBorder_$index"
+                    )
                     Box(
                         modifier = Modifier
                             .size(16.dp)
+                            .graphicsLayer {
+                                scaleX = dotScale
+                                scaleY = dotScale
+                            }
                             .clip(CircleShape)
-                            .background(if (filled) colors.accentPrimary else colors.backgroundSecondary)
+                            .background(dotColor)
                             .border(
                                 width = 1.5.dp,
-                                color = if (filled) colors.accentPrimary else colors.divider,
+                                color = borderColor,
                                 shape = CircleShape
                             )
                     )
@@ -196,17 +268,23 @@ fun AppLockScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     row.forEach { key ->
-                        val enabled = !isLocked && (key != "BIO" || canBiometric)
+                        val enabled = !isLocked && !isUnlocking && (key != "BIO" || canBiometric)
+                        val keyInteraction = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .iosPressScale(enabled = enabled, pressedScale = 0.90f, interactionSource = keyInteraction)
                                 .height(60.dp)
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(
                                     if (key == "BIO" && !canBiometric) colors.background
                                     else colors.surface
                                 )
-                                .clickable(enabled = enabled) {
+                                .clickable(
+                                    interactionSource = keyInteraction,
+                                    indication = null,
+                                    enabled = enabled
+                                ) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     when (key) {
                                         "BIO" -> triggerBiometric()
