@@ -1,0 +1,80 @@
+{
+  "version": "1.0.0",
+  "description": "Synthetic anonymized Indian UPI payment app notification fixtures.",
+  "validNotifications": [
+    {
+      "name": "Google Pay paid to Swiggy",
+      "packageName": "com.google.android.apps.nbu.paisa.user",
+      "title": "Paid ₹450.50 to Swiggy",
+      "text": "Paid using HDFC Bank XX1234 • UPI Ref 435012345678",
+      "expectedAmountPaise": 45050,
+      "expectedDirection": "EXPENSE",
+      "expectedMerchant": "Swiggy",
+      "expectedCategoryId": "cat_food",
+      "expectedReference": "435012345678"
+    },
+    {
+      "name": "PhonePe sent to Blue Tokai",
+      "packageName": "com.phonepe.app",
+      "title": "Payment Successful",
+      "text": "Sent ₹285 to BLUE TOKAI via UPI Ref 534987654321",
+      "expectedAmountPaise": 28500,
+      "expectedDirection": "EXPENSE",
+      "expectedMerchant": "Blue Tokai",
+      "expectedCategoryId": "cat_food",
+      "expectedReference": "534987654321"
+    },
+    {
+      "name": "Paytm paid to Blinkit",
+      "packageName": "net.one97.paytm",
+      "title": "Paid Rs.840 to BLINKIT",
+      "text": "Debited from SBI A/c XX5678. UTR: 612345678901",
+      "expectedAmountPaise": 84000,
+      "expectedDirection": "EXPENSE",
+      "expectedMerchant": "Blinkit",
+      "expectedCategoryId": "cat_groceries",
+      "expectedReference": "612345678901"
+    },
+    {
+      "name": "BHIM received money",
+      "packageName": "in.org.npci.upiapp",
+      "title": "Money Received",
+      "text": "Received ₹1,500 from Rahul Verma. RRN 712345678902",
+      "expectedAmountPaise": 150000,
+      "expectedDirection": "INCOME",
+      "expectedMerchant": "Rahul Verma",
+      "expectedCategoryId": "cat_other_income",
+      "expectedReference": "712345678902"
+    }
+  ],
+  "rejectedNotifications": [
+    {
+      "name": "GPay collect request",
+      "packageName": "com.google.android.apps.nbu.paisa.user",
+      "title": "Payment Request",
+      "text": "Airtel has requested ₹599.00 on Google Pay",
+      "expectedReason": "PAYMENT_REQUEST"
+    },
+    {
+      "name": "PhonePe failed payment",
+      "packageName": "com.phonepe.app",
+      "title": "Payment Failed",
+      "text": "Your payment of ₹450 to Swiggy failed",
+      "expectedReason": "FAILED_TRANSACTION"
+    },
+    {
+      "name": "Paytm promotional cashback banner",
+      "packageName": "net.one97.paytm",
+      "title": "Exclusive Offer",
+      "text": "Win up to ₹500 cashback on your next electricity bill! Use code BILL500",
+      "expectedReason": "PROMOTIONAL"
+    },
+    {
+      "name": "Unsupported package",
+      "packageName": "com.example.randomapp",
+      "title": "Paid ₹100",
+      "text": "Paid ₹100 to Test",
+      "expectedReason": "UNSUPPORTED_PACKAGE"
+    }
+  ]
+}

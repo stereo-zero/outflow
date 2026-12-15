@@ -1,0 +1,148 @@
+{
+  "version": "1.0.0",
+  "description": "Synthetic anonymized Indian bank SMS fixtures for deterministic parser verification.",
+  "validTransactions": [
+    {
+      "name": "HDFC UPI debit with Avl Bal and Ref",
+      "sender": "AD-HDFCBK",
+      "body": "Sent Rs.450.50 From HDFC Bank A/C *1234 On 15/12/26 To SWIGGY*ORDER Ref 435012345678 Avl Bal Rs.42,680.00",
+      "expectedAmountPaise": 45050,
+      "expectedDirection": "EXPENSE",
+      "expectedMerchant": "Swiggy",
+      "expectedCategoryId": "cat_food",
+      "expectedBankName": "HDFC Bank",
+      "expectedMaskedAccount": "XX1234",
+      "expectedReference": "435012345678",
+      "expectedReportedBalancePaise": 4268000,
+      "expectedPaymentMethod": "UPI"
+    },
+    {
+      "name": "SBI UPI debit with trf to and Ref No",
+      "sender": "VK-SBIINB",
+      "body": "Dear UPI user A/C X5678 debited by Rs 1,250.00 on date 15Dec26 trf to ZOMATO LTD Refno 634912345678. Avl Bal INR 1,48,320.50",
+      "expectedAmountPaise": 125000,
+      "expectedDirection": "EXPENSE",
+      "expectedMerchant": "Zomato",
+      "expectedCategoryId": "cat_food",
+      "expectedBankName": "SBI",
+      "expectedMaskedAccount": "XX5678",
+      "expectedReference": "634912345678",
+      "expectedReportedBalancePaise": 14832050,
+      "expectedPaymentMethod": "UPI"
+    },
+    {
+      "name": "ICICI Credit Card spend with Available Limit",
+      "sender": "JM-ICICIB",
+      "body": "INR 3,210.00 spent on ICICI Bank Credit Card XX9012 on 14-Dec-26 at AMAZON PAY. Available Limit: INR 1,25,000.00",
+      "expectedAmountPaise": 321000,
+      "expectedDirection": "EXPENSE",
+      "expectedMerchant": "Amazon Pay",
+      "expectedCategoryId": "cat_shopping",
+      "expectedBankName": "ICICI Bank",
+      "expectedMaskedAccount": "XX9012",
+      "expectedReference": null,
+      "expectedReportedBalancePaise": 12500000,
+      "expectedPaymentMethod": "CREDIT_CARD"
+    },
+    {
+      "name": "Axis Bank salary credit via NEFT",
+      "sender": "AX-AXISBK",
+      "body": "INR 1,48,320.00 credited to your Axis Bank A/c XX3456 on 01-12-2026 via NEFT from ACME PAYROLL SALARY. UTR: AXISN26335001234. Avl Bal: INR 2,10,000.00",
+      "expectedAmountPaise": 14832000,
+      "expectedDirection": "INCOME",
+      "expectedMerchant": "Acme Payroll Salary",
+      "expectedCategoryId": "cat_salary",
+      "expectedBankName": "Axis Bank",
+      "expectedMaskedAccount": "XX3456",
+      "expectedReference": "AXISN26335001234",
+      "expectedReportedBalancePaise": 21000000,
+      "expectedPaymentMethod": "NEFT"
+    },
+    {
+      "name": "Federal Bank UPI debit to Blue Tokai",
+      "sender": "VM-FEDBNK",
+      "body": "Rs.285.00 debited from A/c XX7788 on 15-12-26 via UPI to BLUE TOKAI COFFEE. UPI Ref 534987654321. Avl Bal Rs.18,400.00",
+      "expectedAmountPaise": 28500,
+      "expectedDirection": "EXPENSE",
+      "expectedMerchant": "Blue Tokai",
+      "expectedCategoryId": "cat_food",
+      "expectedBankName": "Federal Bank",
+      "expectedMaskedAccount": "XX7788",
+      "expectedReference": "534987654321",
+      "expectedReportedBalancePaise": 1840000,
+      "expectedPaymentMethod": "UPI"
+    },
+    {
+      "name": "Canara Bank IMPS debit to Uber",
+      "sender": "JD-CANBNK",
+      "body": "An amount of INR 640.00 has been DEBITED to your account XXXXX2211 on 15/12/2026 towards UBER INDIA via IMPS Ref 998877665544. Clear Bal: INR 54,100.00",
+      "expectedAmountPaise": 64000,
+      "expectedDirection": "EXPENSE",
+      "expectedMerchant": "Uber",
+      "expectedCategoryId": "cat_transport",
+      "expectedBankName": "Canara Bank",
+      "expectedMaskedAccount": "XX2211",
+      "expectedReference": "998877665544",
+      "expectedReportedBalancePaise": 5410000,
+      "expectedPaymentMethod": "IMPS"
+    },
+    {
+      "name": "Kotak Bank UPI refund credit",
+      "sender": "BZ-KOTAKB",
+      "body": "Rs.450.00 credited to Kotak Bank A/c XX4321 as refund from SWIGGY on 15-12-2026. Ref No 776655443322. Bal: Rs.31,200.00",
+      "expectedAmountPaise": 45000,
+      "expectedDirection": "INCOME",
+      "expectedMerchant": "Swiggy",
+      "expectedCategoryId": "cat_refund",
+      "expectedBankName": "Kotak Mahindra Bank",
+      "expectedMaskedAccount": "XX4321",
+      "expectedReference": "776655443322",
+      "expectedReportedBalancePaise": 3120000,
+      "expectedPaymentMethod": "OTHER"
+    }
+  ],
+  "rejectedMessages": [
+    {
+      "name": "OTP message",
+      "sender": "AD-HDFCBK",
+      "body": "482910 is your OTP for transaction of Rs.1,500.00 at Amazon. Do not share with anyone.",
+      "expectedReason": "OTP_OR_AUTH"
+    },
+    {
+      "name": "Login alert",
+      "sender": "VK-SBIINB",
+      "body": "Alert: New login attempt detected on your SBI NetBanking account.",
+      "expectedReason": "OTP_OR_AUTH"
+    },
+    {
+      "name": "Promotional loan offer",
+      "sender": "JM-ICICIB",
+      "body": "Congratulations! You have a pre-approved personal loan offer of Rs.5,00,000. Apply now! T&C apply.",
+      "expectedReason": "PROMOTIONAL"
+    },
+    {
+      "name": "Balance-only alert",
+      "sender": "AX-AXISBK",
+      "body": "Your Axis Bank A/c XX3456 available balance is INR 42,680.00 as on 15-12-2026.",
+      "expectedReason": "BALANCE_ONLY"
+    },
+    {
+      "name": "UPI collect payment request",
+      "sender": "AD-HDFCBK",
+      "body": "MERCHANT@okaxis has requested Rs.999.00 via UPI. Approve to pay.",
+      "expectedReason": "PAYMENT_REQUEST"
+    },
+    {
+      "name": "Failed transaction",
+      "sender": "VM-FEDBNK",
+      "body": "Your UPI transaction of Rs.500.00 at Zomato failed due to insufficient balance.",
+      "expectedReason": "FAILED_TRANSACTION"
+    },
+    {
+      "name": "Pending transaction",
+      "sender": "BZ-KOTAKB",
+      "body": "Your payment of Rs.1,200.00 to Airtel is pending confirmation from beneficiary bank.",
+      "expectedReason": "PENDING_TRANSACTION"
+    }
+  ]
+}

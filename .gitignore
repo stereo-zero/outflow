@@ -1,0 +1,16 @@
+# Gradle & Android build artifacts
+android/.gradle/
+android/build/
+android/*/build/
+android/local.properties
+*.iml
+.idea/
+.cxx/
+
+# CodeGraph local index
+.codegraph/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.log

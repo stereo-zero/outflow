@@ -1,0 +1,76 @@
+{
+  "version": "1.0.0",
+  "description": "Platform-independent financial test vectors shared between Kotlin (:core-domain) and future Swift (iOS) implementations.",
+  "currencyFormatting": [
+    { "paise": 0, "expected": "₹0" },
+    { "paise": 45000, "expected": "₹450" },
+    { "paise": 45050, "expected": "₹450.50" },
+    { "paise": 321000, "expected": "₹3,210" },
+    { "paise": 4268000, "expected": "₹42,680" },
+    { "paise": 14832000, "expected": "₹1,48,320" },
+    { "paise": 125000000, "expected": "₹12,50,000" },
+    { "paise": -54000, "expected": "-₹540" }
+  ],
+  "safeToSpend": [
+    {
+      "name": "Directive example — 15 days left",
+      "date": "2026-12-17",
+      "monthlyBudgetPaise": 3000000,
+      "eligibleExpensesPaise": 1800000,
+      "expectedRemainingBudgetPaise": 1200000,
+      "expectedRemainingDays": 15,
+      "expectedDailyAllowancePaise": 80000,
+      "expectedOverspentPaise": 0
+    },
+    {
+      "name": "Figma validation — Dec 24, 2026 before lunch",
+      "date": "2026-12-24",
+      "monthlyBudgetPaise": 6000000,
+      "eligibleExpensesPaise": 4268000,
+      "expectedRemainingBudgetPaise": 1732000,
+      "expectedRemainingDays": 8,
+      "expectedDailyAllowancePaise": 216500,
+      "expectedOverspentPaise": 0
+    },
+    {
+      "name": "Figma validation — Dec 24, 2026 after ₹320 lunch",
+      "date": "2026-12-24",
+      "monthlyBudgetPaise": 6000000,
+      "eligibleExpensesPaise": 4300000,
+      "expectedRemainingBudgetPaise": 1700000,
+      "expectedRemainingDays": 8,
+      "expectedDailyAllowancePaise": 212500,
+      "expectedOverspentPaise": 0
+    },
+    {
+      "name": "Leap year Feb 28, 2028 (2 days left)",
+      "date": "2028-02-28",
+      "monthlyBudgetPaise": 1000000,
+      "eligibleExpensesPaise": 799999,
+      "expectedRemainingBudgetPaise": 200001,
+      "expectedRemainingDays": 2,
+      "expectedDailyAllowancePaise": 100000,
+      "expectedOverspentPaise": 0
+    },
+    {
+      "name": "Over budget",
+      "date": "2026-12-20",
+      "monthlyBudgetPaise": 3000000,
+      "eligibleExpensesPaise": 3450000,
+      "expectedRemainingBudgetPaise": -450000,
+      "expectedRemainingDays": 12,
+      "expectedDailyAllowancePaise": 0,
+      "expectedOverspentPaise": 450000
+    },
+    {
+      "name": "Final day of month",
+      "date": "2026-12-31",
+      "monthlyBudgetPaise": 5000000,
+      "eligibleExpensesPaise": 4850000,
+      "expectedRemainingBudgetPaise": 150000,
+      "expectedRemainingDays": 1,
+      "expectedDailyAllowancePaise": 150000,
+      "expectedOverspentPaise": 0
+    }
+  ]
+}

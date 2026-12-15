@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Outflow</string>
+    <string name="notification_listener_label">Outflow Payment Tracker</string>
+</resources>

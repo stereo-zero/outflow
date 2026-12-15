@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://outflow.finance/schemas/backup-v1.schema.json",
+  "title": "Outflow Encrypted Backup Envelope v1",
+  "description": "Portable, password-encrypted backup envelope using PBKDF2-HMAC-SHA256 key derivation and AES-256-GCM authenticated encryption. Designed for lossless offline migration between Android (javax.crypto) and future iOS (CryptoKit + CommonCrypto).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "format",
+    "createdAtEpochMs",
+    "sourcePlatform",
+    "payloadSchemaVersion",
+    "kdf",
+    "cipher",
+    "ciphertextBase64"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "format": {
+      "type": "string",
+      "const": "outflow-encrypted-backup"
+    },
+    "createdAtEpochMs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sourcePlatform": {
+      "type": "string",
+      "enum": ["android", "ios"]
+    },
+    "appVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "payloadSchemaVersion": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Decrypted plaintext UTF-8 JSON must validate against export-v1.schema.json."
+    },
+    "compression": {
+      "type": "string",
+      "enum": ["none", "gzip"],
+      "default": "none"
+    },
+    "kdf": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "iterations", "saltBase64", "keyLengthBits"],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "const": "PBKDF2WithHmacSHA256"
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 100000,
+          "default": 210000,
+          "description": "OWASP-recommended PBKDF2-HMAC-SHA256 iteration count (minimum 100,000; default 210,000)."
+        },
+        "saltBase64": {
+          "type": "string",
+          "minLength": 16,
+          "description": "Base64-encoded cryptographically random salt (minimum 16 bytes; recommended 32 bytes)."
+        },
+        "keyLengthBits": {
+          "type": "integer",
+          "const": 256
+        }
+      }
+    },
+    "cipher": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "ivBase64", "tagLengthBits"],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "const": "AES/GCM/NoPadding"
+        },
+        "ivBase64": {
+          "type": "string",
+          "minLength": 16,
+          "description": "Base64-encoded 12-byte (96-bit) cryptographically random GCM nonce."
+        },
+        "tagLengthBits": {
+          "type": "integer",
+          "const": 128
+        }
+      }
+    },
+    "ciphertextBase64": {
+      "type": "string",
+      "minLength": 24,
+      "description": "Base64-encoded AES-256-GCM ciphertext with the 16-byte authentication tag appended."
+    },
+    "checksumSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Optional lowercase hex SHA-256 digest of the decoded ciphertext bytes for fast file-integrity verification prior to key derivation."
+    }
+  }
+}

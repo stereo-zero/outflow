@@ -1,0 +1,347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://outflow.finance/schemas/export-v1.schema.json",
+  "title": "Outflow Portable Export v1",
+  "description": "Platform-independent, versioned JSON export schema shared between Outflow Android (Kotlin) and future Outflow iOS (Swift). All monetary values are stored as exact integer paise (1 INR = 100 paise).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "exportedAtEpochMs",
+    "platform",
+    "currencyCode",
+    "accounts",
+    "categories",
+    "transactions",
+    "budgets",
+    "merchantRules",
+    "subscriptions",
+    "savingsGoals"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "exportedAtEpochMs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "appVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "platform": {
+      "type": "string",
+      "enum": ["android", "ios"]
+    },
+    "currencyCode": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "default": "INR"
+    },
+    "accounts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Account" }
+    },
+    "categories": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Category" }
+    },
+    "transactions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Transaction" }
+    },
+    "budgets": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Budget" }
+    },
+    "transactionSources": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/TransactionSource" }
+    },
+    "merchantRules": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/MerchantRule" }
+    },
+    "subscriptions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Subscription" }
+    },
+    "savingsGoals": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/SavingsGoal" }
+    },
+    "duplicateCandidates": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/DuplicateCandidate" }
+    }
+  },
+  "$defs": {
+    "HexColor": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"
+    },
+    "Account": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "displayName",
+        "accountType",
+        "openingBalancePaise",
+        "currencyCode"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "displayName": { "type": "string", "minLength": 1 },
+        "bankName": { "type": "string", "default": "" },
+        "maskedAccountNumber": { "type": "string", "default": "" },
+        "accountType": {
+          "type": "string",
+          "enum": ["SAVINGS", "CURRENT", "CASH", "WALLET", "CREDIT_CARD", "OTHER"]
+        },
+        "openingBalancePaise": { "type": "integer" },
+        "openingBalanceAtEpochMs": { "type": "integer", "minimum": 0, "default": 0 },
+        "reportedBalancePaise": { "type": ["integer", "null"], "default": null },
+        "reportedBalanceAtEpochMs": { "type": ["integer", "null"], "default": null },
+        "currencyCode": { "type": "string", "pattern": "^[A-Z]{3}$", "default": "INR" },
+        "colorHex": { "$ref": "#/$defs/HexColor", "default": "#FF710D" },
+        "iconKey": { "type": "string", "default": "account_balance" },
+        "includedInTotals": { "type": "boolean", "default": true },
+        "isArchived": { "type": "boolean", "default": false }
+      }
+    },
+    "Category": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "categoryType", "iconKey", "colorHex"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "categoryType": {
+          "type": "string",
+          "enum": ["EXPENSE", "INCOME"]
+        },
+        "iconKey": { "type": "string", "minLength": 1 },
+        "colorHex": { "$ref": "#/$defs/HexColor" },
+        "isCustom": { "type": "boolean", "default": false },
+        "isArchived": { "type": "boolean", "default": false }
+      }
+    },
+    "Transaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "amountPaise",
+        "direction",
+        "transactionType",
+        "merchantName",
+        "normalizedMerchant",
+        "categoryId",
+        "accountId",
+        "paymentMethod",
+        "occurredAtEpochMs"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "amountPaise": { "type": "integer", "minimum": 0 },
+        "direction": {
+          "type": "string",
+          "enum": ["EXPENSE", "INCOME"]
+        },
+        "transactionType": {
+          "type": "string",
+          "enum": [
+            "STANDARD",
+            "INTERNAL_TRANSFER",
+            "REFUND",
+            "REVERSAL",
+            "CASHBACK",
+            "ATM_WITHDRAWAL",
+            "CASH_DEPOSIT",
+            "CREDIT_CARD_REPAYMENT",
+            "FEE"
+          ]
+        },
+        "merchantName": { "type": "string" },
+        "normalizedMerchant": { "type": "string" },
+        "categoryId": { "type": "string", "minLength": 1 },
+        "accountId": { "type": "string", "minLength": 1 },
+        "paymentMethod": {
+          "type": "string",
+          "enum": [
+            "UPI",
+            "IMPS",
+            "NEFT",
+            "RTGS",
+            "DEBIT_CARD",
+            "CREDIT_CARD",
+            "ATM",
+            "NET_BANKING",
+            "CASH",
+            "WALLET",
+            "OTHER"
+          ]
+        },
+        "occurredAtEpochMs": { "type": "integer", "minimum": 0 },
+        "referenceNumber": { "type": ["string", "null"], "default": null },
+        "reportedBalancePaise": { "type": ["integer", "null"], "default": null },
+        "notes": { "type": "string", "default": "" },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["VERIFIED", "AUTO_DETECTED", "NEEDS_REVIEW", "USER_CORRECTED"],
+          "default": "VERIFIED"
+        },
+        "transactionStatus": {
+          "type": "string",
+          "enum": ["COMPLETED", "PENDING", "FAILED", "REVERSED"],
+          "default": "COMPLETED"
+        },
+        "reflection": {
+          "type": ["string", "null"],
+          "enum": ["ESSENTIAL", "OPTIONAL", "UNNECESSARY", "REGRETTED", null],
+          "default": null
+        },
+        "linkedTransactionId": { "type": ["string", "null"], "default": null },
+        "createdAtEpochMs": { "type": "integer", "minimum": 0 },
+        "updatedAtEpochMs": { "type": "integer", "minimum": 0 },
+        "userModified": { "type": "boolean", "default": false }
+      }
+    },
+    "Budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "periodStartEpochMs",
+        "periodEndEpochMs",
+        "limitPaise"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "categoryId": {
+          "type": ["string", "null"],
+          "description": "Null indicates the overall monthly budget."
+        },
+        "periodStartEpochMs": { "type": "integer", "minimum": 0 },
+        "periodEndEpochMs": { "type": "integer", "minimum": 0 },
+        "limitPaise": { "type": "integer", "minimum": 0 },
+        "rolloverEnabled": { "type": "boolean", "default": false },
+        "createdAtEpochMs": { "type": "integer", "minimum": 0, "default": 0 },
+        "updatedAtEpochMs": { "type": "integer", "minimum": 0, "default": 0 }
+      }
+    },
+    "TransactionSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "transactionId",
+        "sourceType",
+        "sourceIdentifier",
+        "sourceEventFingerprint",
+        "receivedAtEpochMs",
+        "extractionConfidence"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "transactionId": { "type": "string", "minLength": 1 },
+        "sourceType": {
+          "type": "string",
+          "enum": ["BANK_SMS", "PAYMENT_NOTIFICATION", "HISTORICAL_SMS", "MANUAL", "IMPORT"]
+        },
+        "sourceIdentifier": { "type": "string" },
+        "sourceEventFingerprint": {
+          "type": "string",
+          "description": "Deterministic SHA-256 fingerprint of the parsed source event; never contains raw SMS or notification body."
+        },
+        "receivedAtEpochMs": { "type": "integer", "minimum": 0 },
+        "extractionConfidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "parserVersion": { "type": "string", "default": "1.0.0" }
+      }
+    },
+    "MerchantRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "merchantPattern", "normalizedMerchant", "categoryId"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "merchantPattern": { "type": "string", "minLength": 1 },
+        "normalizedMerchant": { "type": "string", "minLength": 1 },
+        "categoryId": { "type": "string", "minLength": 1 },
+        "priority": { "type": "integer", "default": 100 },
+        "createdAtEpochMs": { "type": "integer", "minimum": 0, "default": 0 }
+      }
+    },
+    "Subscription": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "merchantName",
+        "amountPaise",
+        "frequency",
+        "lastPaymentAtEpochMs",
+        "nextExpectedPaymentAtEpochMs"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "merchantName": { "type": "string", "minLength": 1 },
+        "amountPaise": { "type": "integer", "minimum": 0 },
+        "frequency": {
+          "type": "string",
+          "enum": ["WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY"]
+        },
+        "lastPaymentAtEpochMs": { "type": "integer", "minimum": 0 },
+        "nextExpectedPaymentAtEpochMs": { "type": "integer", "minimum": 0 },
+        "confirmationStatus": {
+          "type": "string",
+          "enum": ["DETECTED", "CONFIRMED", "IGNORED"],
+          "default": "DETECTED"
+        },
+        "isActive": { "type": "boolean", "default": true }
+      }
+    },
+    "SavingsGoal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "targetPaise"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "targetPaise": { "type": "integer", "minimum": 0 },
+        "allocatedPaise": { "type": "integer", "minimum": 0, "default": 0 },
+        "targetDateIso": {
+          "type": ["string", "null"],
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "default": null
+        },
+        "iconKey": { "type": "string", "default": "savings" },
+        "colorHex": { "$ref": "#/$defs/HexColor", "default": "#FF710D" }
+      }
+    },
+    "DuplicateCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "primaryTransactionId",
+        "candidateTransactionId",
+        "confidenceScore",
+        "reason",
+        "createdAtEpochMs"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "primaryTransactionId": { "type": "string", "minLength": 1 },
+        "candidateTransactionId": { "type": "string", "minLength": 1 },
+        "confidenceScore": { "type": "number", "minimum": 0, "maximum": 1 },
+        "reason": { "type": "string" },
+        "createdAtEpochMs": { "type": "integer", "minimum": 0 },
+        "resolved": { "type": "boolean", "default": false }
+      }
+    }
+  }
+}
