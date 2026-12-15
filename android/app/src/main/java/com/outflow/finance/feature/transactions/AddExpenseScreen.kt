@@ -64,6 +64,7 @@ import com.outflow.finance.core.designsystem.OutflowDimens
 import com.outflow.finance.core.designsystem.OutflowPrimaryButton
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
+import com.outflow.finance.core.designsystem.PlasmaTypedAmountDisplay
 import com.outflow.finance.core.designsystem.SegmentedPeriodSelector
 import com.outflow.finance.core.designsystem.plasmaScreenReveal
 import com.outflow.finance.core.database.DatabaseSeeder
@@ -220,11 +221,14 @@ fun AddExpenseScreen(
                         color = colors.inkMuted
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = if (amountInput.isEmpty()) "₹0" else "₹$amountInput",
-                        style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.Bold),
-                        color = if (direction == TransactionDirection.EXPENSE) colors.inkPrimary else colors.income,
-                        textAlign = TextAlign.Center
+                    val isOverLimit = direction == TransactionDirection.EXPENSE && amountPaise > 0L &&
+                        (balanceAfterPaise < 0L || (budgetAfterPaise != null && budgetAfterPaise < 0L))
+                    PlasmaTypedAmountDisplay(
+                        rawInput = amountInput,
+                        isWarning = isOverLimit,
+                        activeColor = if (direction == TransactionDirection.EXPENSE) colors.inkPrimary else colors.income,
+                        mutedColor = colors.inkMuted,
+                        style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.Bold)
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(
@@ -438,6 +442,8 @@ fun AddExpenseScreen(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
+        val isSaveWarning = direction == TransactionDirection.EXPENSE && amountPaise > 0L &&
+            (balanceAfterPaise < 0L || (budgetAfterPaise != null && budgetAfterPaise < 0L))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -445,9 +451,15 @@ fun AddExpenseScreen(
                 .padding(horizontal = OutflowDimens.ScreenHorizontal, vertical = 12.dp)
         ) {
             OutflowPrimaryButton(
-                text = if (editingTransaction != null) "Update transaction" else "Save transaction",
+                text = when {
+                    editingTransaction != null -> "Update transaction"
+                    isSaveWarning && balanceAfterPaise < 0L -> "Save anyway (exceeds balance)"
+                    isSaveWarning -> "Save anyway (over budget)"
+                    else -> "Save transaction"
+                },
                 leadingIcon = Icons.Rounded.Check,
                 enabled = amountPaise > 0L,
+                isWarning = isSaveWarning,
                 onClick = {
                     val now = System.currentTimeMillis()
                     val catName = filteredCategories.firstOrNull { it.id == selectedCategoryId }?.name ?: "Expense"

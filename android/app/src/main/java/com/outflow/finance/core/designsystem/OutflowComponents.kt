@@ -151,6 +151,7 @@ fun OutflowPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    isWarning: Boolean = false,
     leadingIcon: ImageVector? = null,
     trailingIcon: ImageVector? = null
 ) {
@@ -158,11 +159,27 @@ fun OutflowPrimaryButton(
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(OutflowDimens.ButtonRadius)
-    val brush = if (enabled) {
-        Brush.horizontalGradient(listOf(colors.accentPrimary, colors.accentSecondary))
-    } else {
-        Brush.horizontalGradient(listOf(colors.divider, colors.divider))
-    }
+
+    // Plasma-style smooth color morph between disabled gray, Outflow orange, and warning red
+    val startColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> colors.divider
+            isWarning -> colors.expense
+            else -> colors.accentPrimary
+        },
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 320f),
+        label = "primaryBtnStartColor"
+    )
+    val endColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> colors.divider
+            isWarning -> colors.expense.copy(alpha = 0.88f)
+            else -> colors.accentSecondary
+        },
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 320f),
+        label = "primaryBtnEndColor"
+    )
+    val brush = Brush.horizontalGradient(listOf(startColor, endColor))
 
     Box(
         modifier = modifier
@@ -933,13 +950,18 @@ fun AmountKeypad(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 row.forEach { key ->
+                    val keyInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .iosPressScale(pressedScale = 0.88f, interactionSource = keyInteraction)
                             .height(54.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(colors.backgroundSecondary)
-                            .clickable {
+                            .clickable(
+                                interactionSource = keyInteraction,
+                                indication = null
+                            ) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 when (key) {
                                     "." -> onDecimal()

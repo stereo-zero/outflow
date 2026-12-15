@@ -1,11 +1,15 @@
 package com.outflow.finance.core.designsystem
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +38,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -404,6 +411,157 @@ private fun OdometerDigitSlot(
             }
         )
     }
+}
+
+/**
+ * Plasma-style live amount typing display for Add Expense:
+ * - Each typed digit pops smoothly up from below with spring physics while the row smoothly recenters.
+ * - Live Indian Rupee comma grouping as you type (e.g. "2500" -> "₹2,500").
+ * - Smooth color transition from muted ₹0 to active ink (or red warning).
+ * - Crisp horizontal Plasma error shake + haptic pulse whenever input exceeds available balance/budget.
+ */
+@Composable
+fun PlasmaTypedAmountDisplay(
+    rawInput: String,
+    isWarning: Boolean,
+    activeColor: Color,
+    mutedColor: Color,
+    style: TextStyle,
+    modifier: Modifier = Modifier
+) {
+    val reducedMotion = LocalReducedMotion.current
+    val haptic = LocalHapticFeedback.current
+    val tabularStyle = remember(style) { style.copy(fontFeatureSettings = "tnum") }
+
+    val formatted = remember(rawInput) { formatLiveIndianAmountInput(rawInput) }
+    val isEmpty = rawInput.isEmpty() || rawInput == "0"
+
+    val targetColor = if (isEmpty) mutedColor else activeColor
+    val animatedColor by animateColorAsState(
+        targetValue = targetColor,
+        animationSpec = tween(durationMillis = 220),
+        label = "typedAmountColor"
+    )
+
+    // Trigger crisp Plasma horizontal shake whenever user types into/while in warning state
+    val shakeOffset = remember { Animatable(0f) }
+    var wasWarning by remember { mutableStateOf(false) }
+    LaunchedEffect(isWarning, rawInput) {
+        if (!reducedMotion && isWarning && (!wasWarning || rawInput.isNotEmpty())) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            shakeOffset.snapTo(0f)
+            val offsets = listOf(12f, -10f, 7f, -4f, 0f)
+            for (target in offsets) {
+                shakeOffset.animateTo(
+                    targetValue = target,
+                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 950f)
+                )
+            }
+        }
+        wasWarning = isWarning
+    }
+
+    // Smooth auto-scale down for very long amounts so digits never wrap onto 2 lines
+    val lengthScale = when {
+        formatted.length >= 12 -> 0.72f
+        formatted.length >= 10 -> 0.82f
+        formatted.length >= 8 -> 0.90f
+        else -> 1f
+    }
+
+    Row(
+        modifier = modifier
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = 0.78f,
+                    stiffness = Spring.StiffnessMedium
+                )
+            )
+            .graphicsLayer {
+                translationX = shakeOffset.value.dp.toPx()
+                scaleX = lengthScale
+                scaleY = lengthScale
+            },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        formatted.forEachIndexed { index, ch ->
+            // Key each character by position + char so newly typed trailing digits pop in smoothly
+            key(index, ch) {
+                PlasmaTypedChar(
+                    char = ch,
+                    animateEntrance = !reducedMotion && !(index == 0 && ch == '₹'),
+                    style = tabularStyle,
+                    color = animatedColor
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlasmaTypedChar(
+    char: Char,
+    animateEntrance: Boolean,
+    style: TextStyle,
+    color: Color
+) {
+    val enterProgress = remember { Animatable(if (animateEntrance) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (animateEntrance) {
+            enterProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.68f,
+                    stiffness = 460f
+                )
+            )
+        }
+    }
+
+    Text(
+        text = char.toString(),
+        style = style,
+        color = color,
+        maxLines = 1,
+        modifier = Modifier.graphicsLayer {
+            val p = enterProgress.value
+            if (p < 0.999f) {
+                translationY = (1f - p) * 20.dp.toPx()
+                val s = lerp(0.68f, 1f, p)
+                scaleX = s
+                scaleY = s
+                alpha = p.coerceIn(0f, 1f)
+            }
+        }
+    )
+}
+
+private fun formatLiveIndianAmountInput(rawInput: String): String {
+    if (rawInput.isEmpty()) return "₹0"
+    val dotIdx = rawInput.indexOf('.')
+    val intPart = if (dotIdx >= 0) rawInput.substring(0, dotIdx) else rawInput
+    val fracPart = if (dotIdx >= 0) rawInput.substring(dotIdx) else ""
+    val digitsOnly = intPart.filter { it.isDigit() }
+    val groupedInt = if (digitsOnly.length <= 3) {
+        digitsOnly.ifEmpty { "0" }
+    } else {
+        val last3 = digitsOnly.takeLast(3)
+        val rest = digitsOnly.dropLast(3)
+        val sb = StringBuilder()
+        var i = rest.length % 2
+        if (i > 0) {
+            sb.append(rest.substring(0, i))
+            if (i < rest.length) sb.append(',')
+        }
+        while (i < rest.length) {
+            sb.append(rest.substring(i, i + 2))
+            i += 2
+            if (i < rest.length) sb.append(',')
+        }
+        sb.append(',').append(last3).toString()
+    }
+    return "₹$groupedInt$fracPart"
 }
 
 /**
