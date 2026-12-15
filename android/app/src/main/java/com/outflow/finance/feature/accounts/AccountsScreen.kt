@@ -230,6 +230,7 @@ fun AccountsScreen(
                     subtitle = "${state.items.count { it.account.includedInTotals }} of ${state.items.size} accounts included in total",
                     privateMode = state.privateMode,
                     onTogglePrivateMode = viewModel::togglePrivateMode,
+                    totalBalancePaise = state.consolidatedBalancePaise,
                     modifier = Modifier.plasmaScreenReveal(order = 0, isHero = true)
                 )
             }

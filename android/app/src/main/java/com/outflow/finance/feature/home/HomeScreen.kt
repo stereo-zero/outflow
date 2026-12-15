@@ -203,6 +203,7 @@ fun HomeScreen(
                 },
                 privateMode = state.privateMode,
                 onTogglePrivateMode = viewModel::togglePrivateMode,
+                totalBalancePaise = state.totalBalancePaise,
                 onClick = onOpenAccounts,
                 modifier = Modifier.plasmaHeroCardMotion()
             )

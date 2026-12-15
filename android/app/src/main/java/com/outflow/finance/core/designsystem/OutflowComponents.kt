@@ -521,10 +521,16 @@ fun BalanceHeroCard(
     privateMode: Boolean,
     onTogglePrivateMode: () -> Unit,
     modifier: Modifier = Modifier,
+    totalBalancePaise: Long? = null,
     onClick: (() -> Unit)? = null
 ) {
     val colors = OutflowTheme.colors
     val shape = RoundedCornerShape(OutflowDimens.BalanceCardRadius)
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (privateMode) 0.24f else 0.48f,
+        animationSpec = OutflowMotionSpecs.tabSpring,
+        label = "balanceGlowAlpha"
+    )
 
     Box(
         modifier = modifier
@@ -539,8 +545,8 @@ fun BalanceHeroCard(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            colors.balanceCardGlow.copy(alpha = 0.42f),
-                            colors.balanceCardGlow.copy(alpha = 0.14f),
+                            colors.balanceCardGlow.copy(alpha = glowAlpha),
+                            colors.balanceCardGlow.copy(alpha = glowAlpha * 0.34f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.90f, size.height * 0.95f),
@@ -576,13 +582,22 @@ fun BalanceHeroCard(
                 }
             }
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = if (privateMode) "₹ ••••••" else totalBalanceFormatted,
-                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (totalBalancePaise != null) {
+                PlasmaRollingBalanceText(
+                    amountPaise = totalBalancePaise,
+                    privateMode = privateMode,
+                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White
+                )
+            } else {
+                Text(
+                    text = if (privateMode) "₹ ••••••" else totalBalanceFormatted,
+                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             if (!subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
