@@ -53,6 +53,7 @@ import com.outflow.finance.core.designsystem.OutflowCard
 import com.outflow.finance.core.designsystem.OutflowDimens
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
+import com.outflow.finance.core.designsystem.plasmaScreenReveal
 import com.outflow.finance.core.designsystem.SegmentedPeriodSelector
 import com.outflow.finance.core.designsystem.parseHexColor
 import com.outflow.finance.core.preferences.ThemeMode
@@ -162,7 +163,7 @@ fun SettingsScreen(
         ) {
             // Profile & Shortcuts
             item {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 0, isHero = true)) {
                     SectionHeader("Profile & Tools")
                     SettingsNavRow(
                         title = "Display Name",
@@ -179,7 +180,7 @@ fun SettingsScreen(
 
             // Appearance
             item {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 1)) {
                     SectionHeader("Appearance")
                     Spacer(modifier = Modifier.height(8.dp))
                     SegmentedPeriodSelector(
@@ -238,7 +239,7 @@ fun SettingsScreen(
 
             // Automatic Tracking
             item {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 2)) {
                     SectionHeader("Tracking & Ingestion")
                     SettingsToggleRow("Bank SMS Tracking", "Parse local bank debit/credit SMS", prefs.smsTrackingEnabled, viewModel::setSmsTracking)
                     SettingsToggleRow("UPI Notification Tracking", "GPay, PhonePe, Paytm & BHIM only", prefs.notificationTrackingEnabled, viewModel::setNotificationTracking)
@@ -250,7 +251,7 @@ fun SettingsScreen(
 
             // Security & Privacy
             item {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 3)) {
                     SectionHeader("Security & Privacy")
                     SettingsToggleRow(
                         title = "App Lock (4-digit PIN)",
@@ -284,7 +285,7 @@ fun SettingsScreen(
 
             // Data Management
             item {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 4)) {
                     SectionHeader("Data Management")
                     SettingsNavRow("Export & Encrypted Backup", "CSV, PDF report, AES-GCM backup/restore", onOpenExport)
                     SettingsNavRow(
@@ -298,7 +299,7 @@ fun SettingsScreen(
 
             // About
             item {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 5)) {
                     SectionHeader("About Outflow")
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(

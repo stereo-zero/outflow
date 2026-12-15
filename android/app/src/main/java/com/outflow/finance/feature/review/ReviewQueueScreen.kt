@@ -54,6 +54,7 @@ import com.outflow.finance.core.designsystem.OutflowDimens
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
 import com.outflow.finance.core.designsystem.SegmentedPeriodSelector
+import com.outflow.finance.core.designsystem.plasmaScreenReveal
 import com.outflow.finance.core.preferences.UserPreferencesRepository
 import com.outflow.finance.data.repository.CategoryRepository
 import com.outflow.finance.data.repository.DuplicateReviewRepository
@@ -191,7 +192,9 @@ fun ReviewQueueScreen(
             )
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .plasmaScreenReveal(order = 0, isHero = true),
                 contentPadding = PaddingValues(
                     start = OutflowDimens.ScreenHorizontal,
                     end = OutflowDimens.ScreenHorizontal,

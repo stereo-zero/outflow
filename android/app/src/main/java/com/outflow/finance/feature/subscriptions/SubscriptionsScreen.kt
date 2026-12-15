@@ -52,6 +52,7 @@ import com.outflow.finance.core.designsystem.OutflowCard
 import com.outflow.finance.core.designsystem.OutflowDimens
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
+import com.outflow.finance.core.designsystem.plasmaScreenReveal
 import com.outflow.finance.core.preferences.UserPreferencesRepository
 import com.outflow.finance.data.repository.SubscriptionRepository
 import com.outflow.finance.data.repository.TransactionRepository
@@ -198,7 +199,7 @@ fun SubscriptionsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 0, isHero = true)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween

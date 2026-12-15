@@ -46,6 +46,7 @@ import com.outflow.finance.core.designsystem.OutflowCard
 import com.outflow.finance.core.designsystem.OutflowDimens
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
+import com.outflow.finance.core.designsystem.plasmaScreenReveal
 import com.outflow.finance.core.preferences.UserPreferencesRepository
 import com.outflow.finance.data.repository.SavingsGoalRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -183,7 +184,7 @@ fun SavingsGoalsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 0, isHero = true)) {
                     Text("Total Allocated", style = MaterialTheme.typography.labelMedium, color = colors.inkSecondary)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -212,11 +213,13 @@ fun SavingsGoalsScreen(
                 }
             } else {
                 items(state.goals, key = { it.goal.id }) { item ->
-                    GoalCard(
-                        item = item,
-                        privateMode = state.privateMode,
-                        onAllocate = { allocateTarget = item.goal }
-                    )
+                    androidx.compose.foundation.layout.Box(modifier = Modifier.plasmaScreenReveal(order = 1)) {
+                        GoalCard(
+                            item = item,
+                            privateMode = state.privateMode,
+                            onAllocate = { allocateTarget = item.goal }
+                        )
+                    }
                 }
             }
         }

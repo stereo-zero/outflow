@@ -41,6 +41,7 @@ import com.outflow.finance.core.designsystem.OutflowDimens
 import com.outflow.finance.core.designsystem.OutflowPrimaryButton
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
+import com.outflow.finance.core.designsystem.plasmaScreenReveal
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -110,7 +111,7 @@ fun PaymentDetailScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Receipt Hero
-            OutflowCard {
+            OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 0, isHero = true)) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -149,7 +150,7 @@ fun PaymentDetailScreen(
             }
 
             // Receipt Details
-            OutflowCard {
+            OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 1)) {
                 ReceiptDetailRow("Category", category?.name ?: "Others")
                 ReceiptDivider()
                 ReceiptDetailRow("Date", zoned.format(dateFmt))

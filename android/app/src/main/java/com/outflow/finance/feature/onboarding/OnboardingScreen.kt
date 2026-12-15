@@ -1,6 +1,11 @@
 package com.outflow.finance.feature.onboarding
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.runtime.CompositionLocalProvider
+import com.outflow.finance.core.designsystem.LocalTabPageOffset
+import com.outflow.finance.core.designsystem.plasmaHeroCardMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -136,23 +141,31 @@ fun OnboardingScreen(
                 .fillMaxWidth()
                 .weight(1f)
         ) { page ->
-            if (page < slides.size) {
-                SlideContent(slide = slides[page])
-            } else {
-                SetupFormContent(
-                    userName = userName,
-                    onUserNameChange = { userName = it },
-                    openingBalanceText = openingBalanceText,
-                    onOpeningBalanceChange = { openingBalanceText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    monthlyBudgetText = monthlyBudgetText,
-                    onMonthlyBudgetChange = { monthlyBudgetText = it.filter { ch -> ch.isDigit() || ch == '.' } }
-                )
+            CompositionLocalProvider(
+                LocalTabPageOffset provides {
+                    (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
+                }
+            ) {
+                Box(modifier = Modifier.fillMaxSize().plasmaHeroCardMotion()) {
+                    if (page < slides.size) {
+                        SlideContent(slide = slides[page])
+                    } else {
+                        SetupFormContent(
+                            userName = userName,
+                            onUserNameChange = { userName = it },
+                            openingBalanceText = openingBalanceText,
+                            onOpeningBalanceChange = { openingBalanceText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            monthlyBudgetText = monthlyBudgetText,
+                            onMonthlyBudgetChange = { monthlyBudgetText = it.filter { ch -> ch.isDigit() || ch == '.' } }
+                        )
+                    }
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Page indicator dots
+        // Page indicator dots (fluid spring width)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
@@ -160,10 +173,15 @@ fun OnboardingScreen(
         ) {
             repeat(pageCount) { idx ->
                 val active = pagerState.currentPage == idx
+                val dotWidth by animateDpAsState(
+                    targetValue = if (active) 24.dp else 7.dp,
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 240f),
+                    label = "onboardingDotWidth"
+                )
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
-                        .width(if (active) 24.dp else 7.dp)
+                        .width(dotWidth)
                         .height(7.dp)
                         .clip(CircleShape)
                         .background(if (active) colors.accentPrimary else colors.divider)

@@ -59,6 +59,7 @@ import com.outflow.finance.core.designsystem.OutflowDimens
 import com.outflow.finance.core.designsystem.OutflowPrimaryButton
 import com.outflow.finance.core.designsystem.OutflowSecondaryButton
 import com.outflow.finance.core.designsystem.OutflowTheme
+import com.outflow.finance.core.designsystem.plasmaScreenReveal
 
 data class PermissionSetupResult(
     val smsEnabled: Boolean,
@@ -131,39 +132,43 @@ fun PermissionsSetupScreen(
                 color = colors.inkSecondary
             )
 
-            PermissionCard(
-                icon = Icons.Rounded.Sms,
-                title = "Bank SMS alerts",
-                whatProcessed = "Transaction debits & credits from Indian banks.",
-                whatIgnored = "OTPs, personal chats, promotions & login codes.",
-                whatStored = "Structured amount, merchant, account & date only.",
-                granted = smsGranted,
-                actionLabel = "Allow SMS",
-                onAction = {
-                    smsLauncher.launch(
-                        arrayOf(
-                            Manifest.permission.READ_SMS,
-                            Manifest.permission.RECEIVE_SMS
+            androidx.compose.foundation.layout.Box(modifier = Modifier.plasmaScreenReveal(order = 0, isHero = true)) {
+                PermissionCard(
+                    icon = Icons.Rounded.Sms,
+                    title = "Bank SMS alerts",
+                    whatProcessed = "Transaction debits & credits from Indian banks.",
+                    whatIgnored = "OTPs, personal chats, promotions & login codes.",
+                    whatStored = "Structured amount, merchant, account & date only.",
+                    granted = smsGranted,
+                    actionLabel = "Allow SMS",
+                    onAction = {
+                        smsLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.READ_SMS,
+                                Manifest.permission.RECEIVE_SMS
+                            )
                         )
-                    )
-                }
-            )
-
-            PermissionCard(
-                icon = Icons.Rounded.NotificationsActive,
-                title = "UPI payment notifications",
-                whatProcessed = "Completed payments from GPay, PhonePe, Paytm & BHIM.",
-                whatIgnored = "Chat messages, offers, and all other apps.",
-                whatStored = "Parsed transaction fields — never raw notification text.",
-                granted = notifListenerGranted,
-                actionLabel = "Open access settings",
-                onAction = {
-                    val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
-                    runCatching { context.startActivity(intent) }
-                }
-            )
+                )
+            }
+
+            androidx.compose.foundation.layout.Box(modifier = Modifier.plasmaScreenReveal(order = 1)) {
+                PermissionCard(
+                    icon = Icons.Rounded.NotificationsActive,
+                    title = "UPI payment notifications",
+                    whatProcessed = "Completed payments from GPay, PhonePe, Paytm & BHIM.",
+                    whatIgnored = "Chat messages, offers, and all other apps.",
+                    whatStored = "Parsed transaction fields — never raw notification text.",
+                    granted = notifListenerGranted,
+                    actionLabel = "Open access settings",
+                    onAction = {
+                        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        runCatching { context.startActivity(intent) }
+                    }
+                )
+            }
 
             PermissionCard(
                 icon = Icons.Rounded.NotificationsNone,

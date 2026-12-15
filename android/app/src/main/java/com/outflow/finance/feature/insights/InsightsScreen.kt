@@ -60,6 +60,7 @@ import com.outflow.finance.core.designsystem.OutflowCard
 import com.outflow.finance.core.designsystem.OutflowDimens
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
+import com.outflow.finance.core.designsystem.plasmaScreenReveal
 import com.outflow.finance.core.preferences.UserPreferencesRepository
 import com.outflow.finance.data.repository.AccountRepository
 import com.outflow.finance.data.repository.BudgetRepository
@@ -232,7 +233,7 @@ fun InsightsScreen(
         ) {
             // 1. Local Financial Assistant
             item {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 0, isHero = true)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
@@ -300,7 +301,7 @@ fun InsightsScreen(
             // 2. Daily Money Story
             state.dailyStory?.let { story ->
                 item {
-                    OutflowCard {
+                    OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 1)) {
                         Text("Daily Money Story", style = MaterialTheme.typography.labelMedium, color = colors.accentPrimary)
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -321,7 +322,7 @@ fun InsightsScreen(
             // 3. Future Balance Estimator
             state.forecast?.let { forecast ->
                 item {
-                    OutflowCard {
+                    OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 2)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -366,7 +367,7 @@ fun InsightsScreen(
                     )
                 }
                 items(state.moneyLeaks, key = { it.merchantName }) { leak ->
-                    OutflowCard {
+                    OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 3)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -391,7 +392,7 @@ fun InsightsScreen(
             // 5. Expense Reflection Breakdown
             if (state.reflectionBreakdown.isNotEmpty()) {
                 item {
-                    OutflowCard {
+                    OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 4)) {
                         Text("Expense Reflections (30d)", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
                         Spacer(modifier = Modifier.height(10.dp))
                         ExpenseReflection.entries.forEach { reflection ->

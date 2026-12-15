@@ -35,6 +35,7 @@ import com.outflow.finance.core.designsystem.OutflowDimens
 import com.outflow.finance.core.designsystem.OutflowPrimaryButton
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
+import com.outflow.finance.core.designsystem.plasmaScreenReveal
 
 @Composable
 fun SafeToSpendScreen(
@@ -72,6 +73,7 @@ fun SafeToSpendScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .plasmaScreenReveal(order = 0, isHero = true)
                     .clip(RoundedCornerShape(OutflowDimens.BalanceCardRadius))
                     .background(
                         Brush.linearGradient(listOf(colors.balanceCardStart, colors.balanceCardEnd))
@@ -183,7 +185,7 @@ fun SafeToSpendScreen(
             }
 
             // Breakdown card
-            OutflowCard {
+            OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 1)) {
                 Text(
                     text = "How it's calculated",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -247,6 +249,7 @@ fun SafeToSpendScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .plasmaScreenReveal(order = 2)
                 .padding(horizontal = OutflowDimens.ScreenHorizontal, vertical = 12.dp)
         ) {
             OutflowPrimaryButton(

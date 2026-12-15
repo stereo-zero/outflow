@@ -1,10 +1,13 @@
 package com.outflow.finance.core.designsystem
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -16,6 +19,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 /**
@@ -84,6 +88,47 @@ fun Modifier.plasmaStaggeredLayer(depth: Float = 1f): Modifier = composed {
         scaleX = scale
         scaleY = scale
         alpha = lerp(1f, 0.16f, (absOffset * 1.15f).coerceIn(0f, 1f))
+    }
+}
+
+/**
+ * Plasma-inspired screen entrance reveal for secondary / detail screens:
+ * Hero cards glide in with a subtle 3D tilt & scale bloom while lower cards follow with
+ * velvety staggered parallax (40ms step) — purely on the GPU graphicsLayer.
+ */
+fun Modifier.plasmaScreenReveal(
+    order: Int = 0,
+    isHero: Boolean = false
+): Modifier = composed {
+    val reducedMotion = LocalReducedMotion.current
+    if (reducedMotion) return@composed this
+
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        if (order > 0) delay((order.coerceAtMost(8) * 40L))
+        progress.animateTo(0f, animationSpec = OutflowMotionSpecs.tabSpring)
+    }
+
+    this.graphicsLayer {
+        val p = progress.value
+        if (p > 0.001f) {
+            if (isHero) {
+                cameraDistance = 14f * density
+                rotationY = -p * 10f
+                rotationZ = p * 3.2f
+                translationY = p * 26.dp.toPx()
+                val s = lerp(1f, 0.92f, p)
+                scaleX = s
+                scaleY = s
+                alpha = lerp(1f, 0f, (p * 1.15f).coerceIn(0f, 1f))
+            } else {
+                translationY = p * 22.dp.toPx()
+                val s = lerp(1f, 0.965f, p)
+                scaleX = s
+                scaleY = s
+                alpha = lerp(1f, 0f, (p * 1.2f).coerceIn(0f, 1f))
+            }
+        }
     }
 }
 

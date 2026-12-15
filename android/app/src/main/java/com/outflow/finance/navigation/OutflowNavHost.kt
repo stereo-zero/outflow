@@ -299,19 +299,18 @@ fun OutflowNavHost(
 
     val reducedMotion = shellState.preferences.reducedMotion
 
-    // Apple WWDC "Designing Fluid Interfaces" spring specs:
-    // Critically-damped / near-critically-damped springs preserve velocity & feel organic
+    // Plasma velvety fluid spring specs across the entire app navigation graph
     val iosPushOffsetSpring = remember {
-        spring<IntOffset>(dampingRatio = 0.94f, stiffness = 360f)
+        spring<IntOffset>(dampingRatio = 0.92f, stiffness = 215f)
     }
     val iosPushScaleSpring = remember {
-        spring<Float>(dampingRatio = 0.94f, stiffness = 360f)
+        spring<Float>(dampingRatio = 0.92f, stiffness = 215f)
     }
     val iosModalOffsetSpring = remember {
-        spring<IntOffset>(dampingRatio = 0.86f, stiffness = 320f)
+        spring<IntOffset>(dampingRatio = 0.88f, stiffness = 225f)
     }
     val iosModalScaleSpring = remember {
-        spring<Float>(dampingRatio = 0.86f, stiffness = 320f)
+        spring<Float>(dampingRatio = 0.88f, stiffness = 225f)
     }
     val iosTabSpring = remember { OutflowMotionSpecs.tabSpring }
 
@@ -334,6 +333,7 @@ fun OutflowNavHost(
         }
     }
 
+    CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
     Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
@@ -345,12 +345,16 @@ fun OutflowNavHost(
                 } else {
                     val targetRoute = targetState.destination.route
                     when {
-                        // Authentic iOS Modal Card Sheet slide-up for Add Expense
+                        // Plasma-tuned iOS Modal Card Sheet slide-up for Add Expense
                         targetRoute?.startsWith(OutflowRoutes.ADD_EXPENSE) == true ->
-                            slideInVertically(iosModalOffsetSpring) { it } + fadeIn(tween(180))
-                        // Authentic iOS UINavigationController spring push from right
+                            slideInVertically(iosModalOffsetSpring) { it } +
+                                scaleIn(iosModalScaleSpring, initialScale = 0.96f) +
+                                fadeIn(tween(200))
+                        // Plasma-tuned fluid spring push from right with subtle bloom
                         else ->
-                            slideInHorizontally(iosPushOffsetSpring) { it } + fadeIn(tween(160))
+                            slideInHorizontally(iosPushOffsetSpring) { it } +
+                                scaleIn(iosPushScaleSpring, initialScale = 0.96f) +
+                                fadeIn(tween(200))
                     }
                 }
             },
@@ -635,5 +639,6 @@ fun OutflowNavHost(
                 )
             }
         }
+    }
     }
 }

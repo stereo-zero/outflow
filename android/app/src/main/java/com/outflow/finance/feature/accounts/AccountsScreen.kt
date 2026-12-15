@@ -63,6 +63,7 @@ import com.outflow.finance.core.designsystem.OutflowDimens
 import com.outflow.finance.core.designsystem.OutflowPrimaryButton
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
+import com.outflow.finance.core.designsystem.plasmaScreenReveal
 import com.outflow.finance.core.preferences.UserPreferencesRepository
 import com.outflow.finance.data.repository.AccountRepository
 import com.outflow.finance.data.repository.TransactionRepository
@@ -228,7 +229,8 @@ fun AccountsScreen(
                     totalBalanceFormatted = IndianRupeeFormatter.formatPaise(state.consolidatedBalancePaise),
                     subtitle = "${state.items.count { it.account.includedInTotals }} of ${state.items.size} accounts included in total",
                     privateMode = state.privateMode,
-                    onTogglePrivateMode = viewModel::togglePrivateMode
+                    onTogglePrivateMode = viewModel::togglePrivateMode,
+                    modifier = Modifier.plasmaScreenReveal(order = 0, isHero = true)
                 )
             }
 
@@ -244,16 +246,18 @@ fun AccountsScreen(
                 }
             } else {
                 items(state.items, key = { it.account.id }) { item ->
-                    AccountCard(
-                        item = item,
-                        privateMode = state.privateMode,
-                        onToggleInclude = { viewModel.toggleIncludedInTotals(item.account) },
-                        onEdit = {
-                            editingAccount = item.account
-                            showAddDialog = true
-                        },
-                        onReconcile = { reconcilingAccount = item }
-                    )
+                    androidx.compose.foundation.layout.Box(modifier = Modifier.plasmaScreenReveal(order = 1)) {
+                        AccountCard(
+                            item = item,
+                            privateMode = state.privateMode,
+                            onToggleInclude = { viewModel.toggleIncludedInTotals(item.account) },
+                            onEdit = {
+                                editingAccount = item.account
+                                showAddDialog = true
+                            },
+                            onReconcile = { reconcilingAccount = item }
+                        )
+                    }
                 }
             }
         }

@@ -65,6 +65,7 @@ import com.outflow.finance.core.designsystem.OutflowPrimaryButton
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
 import com.outflow.finance.core.designsystem.SegmentedPeriodSelector
+import com.outflow.finance.core.designsystem.plasmaScreenReveal
 import com.outflow.finance.core.database.DatabaseSeeder
 import java.time.Instant
 import java.time.ZoneId
@@ -208,7 +209,7 @@ fun AddExpenseScreen(
             )
 
             // Amount display + live impact callout
-            OutflowCard {
+            OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 0, isHero = true)) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -249,6 +250,7 @@ fun AddExpenseScreen(
             }
 
             AmountKeypad(
+                modifier = Modifier.plasmaScreenReveal(order = 1),
                 onDigit = { digit ->
                     val dotIdx = amountInput.indexOf('.')
                     if (dotIdx >= 0 && amountInput.length - dotIdx > 2) return@AmountKeypad

@@ -38,6 +38,7 @@ import com.outflow.finance.core.designsystem.OutflowPrimaryButton
 import com.outflow.finance.core.designsystem.OutflowSecondaryButton
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
+import com.outflow.finance.core.designsystem.plasmaScreenReveal
 import com.outflow.finance.data.repository.ExportBackupManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -179,7 +180,7 @@ fun ExportScreen(
             }
 
             item {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 0, isHero = true)) {
                     Text("CSV Export", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -198,7 +199,7 @@ fun ExportScreen(
             }
 
             item {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 1)) {
                     Text("Monthly PDF Report", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -217,7 +218,7 @@ fun ExportScreen(
             }
 
             item {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 2)) {
                     Text("Encrypted Backup & Restore", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
