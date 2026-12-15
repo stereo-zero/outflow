@@ -59,47 +59,26 @@ data class AccountSummary(
 
 object AnalyticsCalculator {
 
-    private val excludedTypes = setOf(
-        TransactionType.INTERNAL_TRANSFER,
-        TransactionType.CREDIT_CARD_REPAYMENT
-    )
-
-    private val refundTypes = setOf(
-        TransactionType.REFUND,
-        TransactionType.REVERSAL
-    )
-
     fun isActiveTransaction(tx: Transaction): Boolean =
         tx.transactionStatus == TransactionStatus.COMPLETED &&
             tx.verificationStatus != VerificationStatus.NEEDS_REVIEW
 
+    /**
+     * Gross expense tracking: every completed outgoing expense is counted in full
+     * and is never reduced or canceled by incoming money.
+     */
     fun isEligibleExpense(tx: Transaction): Boolean =
-        isActiveTransaction(tx) &&
-            tx.direction == TransactionDirection.EXPENSE &&
-            tx.transactionType !in excludedTypes
+        isActiveTransaction(tx) && tx.direction == TransactionDirection.EXPENSE
 
-    fun isRefundCredit(tx: Transaction): Boolean =
-        isActiveTransaction(tx) &&
-            tx.direction == TransactionDirection.INCOME &&
-            tx.transactionType in refundTypes
-
+    /**
+     * Gross income/received tracking: every completed incoming transaction is counted
+     * in full so you can always see all money received and where it came from.
+     */
     fun isEligibleIncome(tx: Transaction): Boolean =
-        isActiveTransaction(tx) &&
-            tx.direction == TransactionDirection.INCOME &&
-            tx.transactionType !in excludedTypes &&
-            tx.transactionType !in refundTypes
+        isActiveTransaction(tx) && tx.direction == TransactionDirection.INCOME
 
-    fun netExpensesPaise(transactions: List<Transaction>): Long {
-        var grossExpense = 0L
-        var refunds = 0L
-        for (tx in transactions) {
-            when {
-                isEligibleExpense(tx) -> grossExpense += tx.amountPaise
-                isRefundCredit(tx) -> refunds += tx.amountPaise
-            }
-        }
-        return (grossExpense - refunds).coerceAtLeast(0L)
-    }
+    fun netExpensesPaise(transactions: List<Transaction>): Long =
+        transactions.asSequence().filter(::isEligibleExpense).sumOf { it.amountPaise }
 
     fun totalIncomePaise(transactions: List<Transaction>): Long =
         transactions.asSequence().filter(::isEligibleIncome).sumOf { it.amountPaise }
@@ -135,11 +114,6 @@ object AnalyticsCalculator {
             if (isEligibleExpense(tx)) {
                 expenseByCategory[tx.categoryId] = (expenseByCategory[tx.categoryId] ?: 0L) + tx.amountPaise
                 countByCategory[tx.categoryId] = (countByCategory[tx.categoryId] ?: 0) + 1
-            } else if (isRefundCredit(tx)) {
-                val targetCat = tx.categoryId
-                if (expenseByCategory.containsKey(targetCat)) {
-                    expenseByCategory[targetCat] = (expenseByCategory[targetCat]!! - tx.amountPaise).coerceAtLeast(0L)
-                }
             }
         }
 

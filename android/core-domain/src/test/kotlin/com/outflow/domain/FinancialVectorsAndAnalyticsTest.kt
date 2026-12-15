@@ -82,7 +82,7 @@ class FinancialVectorsAndAnalyticsTest {
     }
 
     @Test
-    fun `analytics excludes transfers failed cc repayments nets refunds and handles zero previous period`() {
+    fun `analytics tracks full gross expenses and full gross income without canceling each other and excludes failed`() {
         val zone = ZoneId.of("Asia/Kolkata")
         val dec10 = LocalDate.of(2026, 12, 10).atStartOfDay(zone).toInstant().toEpochMilli()
         val dec12 = LocalDate.of(2026, 12, 12).atStartOfDay(zone).toInstant().toEpochMilli()
@@ -90,13 +90,13 @@ class FinancialVectorsAndAnalyticsTest {
         val txs = listOf(
             tx("1", 100000L, TransactionDirection.EXPENSE, "cat_food", dec10),
             tx("2", 50000L, TransactionDirection.EXPENSE, "cat_transport", dec12),
-            // Excluded: internal transfer
+            // Outgoing transfer still tracked in full
             tx("3", 200000L, TransactionDirection.EXPENSE, "cat_transfers", dec10, type = TransactionType.INTERNAL_TRANSFER),
-            // Excluded: failed
+            // Excluded: failed payment
             tx("4", 80000L, TransactionDirection.EXPENSE, "cat_shopping", dec10, status = TransactionStatus.FAILED),
-            // Excluded: credit card repayment
+            // Outgoing bill/CC repayment still tracked in full
             tx("5", 300000L, TransactionDirection.EXPENSE, "cat_bills", dec12, type = TransactionType.CREDIT_CARD_REPAYMENT),
-            // Refund nets against expenses
+            // Incoming refund tracked in full in Income — never cancels or cuts expenses
             tx("6", 20000L, TransactionDirection.INCOME, "cat_food", dec12, type = TransactionType.REFUND),
             // Regular salary income
             tx("7", 500000L, TransactionDirection.INCOME, "cat_salary", dec10)
@@ -108,28 +108,31 @@ class FinancialVectorsAndAnalyticsTest {
             periodDays = 10
         )
 
-        assertEquals(500000L, analytics.totalIncomePaise)
-        assertEquals(130000L, analytics.totalExpensePaise) // 100000 + 50000 - 20000 refund
-        assertEquals(370000L, analytics.netSavingsPaise)
-        assertEquals(74.0, analytics.savingsRatePercent, 0.01)
+        assertEquals(520000L, analytics.totalIncomePaise) // 500000 salary + 20000 refund received
+        assertEquals(650000L, analytics.totalExpensePaise) // 100000 + 50000 + 200000 + 300000 (failed excluded, never cut by income)
+        assertEquals(-130000L, analytics.netSavingsPaise)
         assertNull(analytics.expenseChangePercent) // Safe zero-previous-period handling
-        assertEquals(13000L, analytics.averageDailySpendPaise)
-        assertEquals("cat_food", analytics.categoryBreakdown.first().categoryId)
-        assertEquals(80000L, analytics.categoryBreakdown.first().amountPaise)
+        assertEquals(65000L, analytics.averageDailySpendPaise)
+        assertEquals("cat_bills", analytics.categoryBreakdown.first().categoryId)
+        assertEquals(300000L, analytics.categoryBreakdown.first().amountPaise)
+        // Food category keeps full ₹1,000 spent without subtracting ₹200 refund
+        assertEquals(100000L, analytics.categoryBreakdown.first { it.categoryId == "cat_food" }.amountPaise)
 
         // Zero income savings rate is safe 0.0
         assertEquals(0.0, AnalyticsCalculator.computeSavingsRate(0L, 50000L), 0.001)
 
-        // Daily bars & heatmap
+        // Daily bars & heatmap keep full outgoing expenses & incoming amounts independently
         val bars = AnalyticsCalculator.computeDailyBars(txs, LocalDate.of(2026, 12, 10), LocalDate.of(2026, 12, 12), zone)
         assertEquals(3, bars.size)
-        assertEquals(100000L, bars[0].expensePaise)
+        assertEquals(300000L, bars[0].expensePaise) // Dec 10: 100000 + 200000
+        assertEquals(500000L, bars[0].incomePaise)  // Dec 10: 500000
         assertEquals(0L, bars[1].expensePaise)
-        assertEquals(30000L, bars[2].expensePaise) // 50000 - 20000 refund
+        assertEquals(350000L, bars[2].expensePaise) // Dec 12: 50000 + 300000 (NOT cut by 20000 refund)
+        assertEquals(20000L, bars[2].incomePaise)   // Dec 12: 20000 received
 
         val heatmap = AnalyticsCalculator.computeHeatmap(txs, YearMonth.of(2026, 12), zone)
         assertEquals(31, heatmap.size)
-        assertEquals(4, heatmap[9].intensityLevel) // Dec 10 is max spend
+        assertEquals(4, heatmap[11].intensityLevel) // Dec 12 (350000) is max spend
         assertEquals(0, heatmap[0].intensityLevel)
 
         // Account summary
