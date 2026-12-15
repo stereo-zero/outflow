@@ -1,5 +1,6 @@
 package com.outflow.finance.feature.insights
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,25 +17,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -48,14 +50,10 @@ import com.outflow.domain.intelligence.BalanceForecast
 import com.outflow.domain.intelligence.DailyMoneyStory
 import com.outflow.domain.intelligence.DailyMoneyStoryGenerator
 import com.outflow.domain.intelligence.FutureBalanceEstimator
-import com.outflow.domain.intelligence.LocalFinancialQueryEngine
 import com.outflow.domain.intelligence.MoneyLeak
 import com.outflow.domain.intelligence.MoneyLeakDetector
-import com.outflow.domain.intelligence.QueryAnswer
 import com.outflow.domain.model.ClockProvider
 import com.outflow.domain.model.ExpenseReflection
-import com.outflow.domain.model.TransactionDirection
-import com.outflow.domain.model.TransactionStatus
 import com.outflow.finance.core.designsystem.OutflowCard
 import com.outflow.finance.core.designsystem.OutflowDimens
 import com.outflow.finance.core.designsystem.OutflowTheme
@@ -64,7 +62,6 @@ import com.outflow.finance.core.designsystem.plasmaScreenReveal
 import com.outflow.finance.core.preferences.UserPreferencesRepository
 import com.outflow.finance.data.repository.AccountRepository
 import com.outflow.finance.data.repository.BudgetRepository
-import com.outflow.finance.data.repository.CategoryRepository
 import com.outflow.finance.data.repository.SubscriptionRepository
 import com.outflow.finance.data.repository.TransactionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -81,7 +78,6 @@ data class InsightsUiState(
     val moneyLeaks: List<MoneyLeak> = emptyList(),
     val forecast: BalanceForecast? = null,
     val reflectionBreakdown: Map<ExpenseReflection, Long> = emptyMap(),
-    val latestAnswer: QueryAnswer? = null,
     val privateMode: Boolean = false
 )
 
@@ -91,53 +87,33 @@ class InsightsViewModel @Inject constructor(
     private val accountRepository: AccountRepository,
     private val budgetRepository: BudgetRepository,
     private val subscriptionRepository: SubscriptionRepository,
-    private val categoryRepository: CategoryRepository,
     private val preferencesRepository: UserPreferencesRepository,
     private val clockProvider: ClockProvider
 ) : ViewModel() {
 
     private val dismissedLeaks = MutableStateFlow<Set<String>>(emptySet())
-    private val queryAnswer = MutableStateFlow<QueryAnswer?>(null)
 
     private val storyGenerator = DailyMoneyStoryGenerator(clockProvider)
     private val safeToSpendCalculator = SafeToSpendCalculator(clockProvider)
     private val forecastEstimator = FutureBalanceEstimator(clockProvider)
-    private val queryEngine = LocalFinancialQueryEngine(clockProvider)
-
-    private var cachedSnapshot = QueryDataSnapshot()
-
-    private data class QueryDataSnapshot(
-        val transactions: List<com.outflow.domain.model.Transaction> = emptyList(),
-        val subscriptions: List<com.outflow.domain.model.Subscription> = emptyList(),
-        val categories: List<com.outflow.domain.model.Category> = emptyList(),
-        val monthlyBudgetPaise: Long? = null
-    )
 
     val uiState: StateFlow<InsightsUiState> = combine(
         combine(
             transactionRepository.observeAll(),
             accountRepository.observeActive(),
             budgetRepository.observeAll(),
-            subscriptionRepository.observeAll(),
-            categoryRepository.observeAll()
-        ) { txs, accounts, budgets, subs, cats ->
-            FiveTuple(txs, accounts, budgets, subs, cats)
+            subscriptionRepository.observeAll()
+        ) { txs, accounts, budgets, subs ->
+            FourTuple(txs, accounts, budgets, subs)
         },
         preferencesRepository.preferences,
-        dismissedLeaks,
-        queryAnswer
-    ) { data, prefs, dismissed, answer ->
+        dismissedLeaks
+    ) { data, prefs, dismissed ->
         val nowMs = clockProvider.nowMillis()
-        val overallBudget = data.budgets.firstOrNull {
-            it.categoryId == null && nowMs in it.periodStartEpochMs..it.periodEndEpochMs
-        }?.limitPaise
-
-        cachedSnapshot = QueryDataSnapshot(
-            transactions = data.txs,
-            subscriptions = data.subs,
-            categories = data.cats,
-            monthlyBudgetPaise = overallBudget
-        )
+        val overallBudget = data.budgets
+            .filter { it.categoryId == null && nowMs in it.periodStartEpochMs..it.periodEndEpochMs }
+            .maxByOrNull { it.updatedAtEpochMs }
+            ?.limitPaise
 
         val safeToSpend = safeToSpendCalculator.calculateForCurrentMonth(
             monthlyBudgetPaise = overallBudget ?: 0L,
@@ -150,10 +126,8 @@ class InsightsViewModel @Inject constructor(
         val leaks = MoneyLeakDetector.detect(last30d, windowDays = 30)
             .filterNot { it.merchantName in dismissed }
 
-        val currentBalance = data.accounts.filter { it.includedInTotals }.sumOf { acc ->
-            acc.reportedBalancePaise ?: (acc.openingBalancePaise + data.txs
-                .filter { it.accountId == acc.id && it.transactionStatus != TransactionStatus.FAILED && it.occurredAtEpochMs >= acc.openingBalanceAtEpochMs }
-                .sumOf { if (it.direction == TransactionDirection.INCOME) it.amountPaise else -it.amountPaise })
+        val currentBalance = data.accounts.filter { it.includedInTotals && !it.isArchived }.sumOf { acc ->
+            AnalyticsCalculator.computeAccountSummary(acc, data.txs).effectiveBalancePaise
         }
 
         val forecast = forecastEstimator.estimate(
@@ -173,7 +147,6 @@ class InsightsViewModel @Inject constructor(
             moneyLeaks = leaks,
             forecast = forecast,
             reflectionBreakdown = reflections,
-            latestAnswer = answer,
             privateMode = prefs.privateMode
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), InsightsUiState())
@@ -182,36 +155,24 @@ class InsightsViewModel @Inject constructor(
         dismissedLeaks.update { it + merchantName }
     }
 
-    fun askQuestion(question: String) {
-        if (question.isBlank()) return
-        val snap = cachedSnapshot
-        queryAnswer.value = queryEngine.answer(
-            question = question,
-            transactions = snap.transactions,
-            subscriptions = snap.subscriptions,
-            categories = snap.categories,
-            monthlyBudgetPaise = snap.monthlyBudgetPaise
-        )
-    }
-
-    private data class FiveTuple<A, B, C, D, E>(val txs: A, val accounts: B, val budgets: C, val subs: D, val cats: E)
+    private data class FourTuple<A, B, C, D>(val txs: A, val accounts: B, val budgets: C, val subs: D)
 }
 
 @Composable
 fun InsightsScreen(
     onBack: () -> Unit,
+    onOpenAssistantChat: (initialPrompt: String?) -> Unit = {},
     viewModel: InsightsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = OutflowTheme.colors
-    var questionText by remember { mutableStateOf("") }
 
     val quickPrompts = listOf(
-        "How much did I spend on food?",
-        "Top category this month?",
+        "What is my Safe to Spend today?",
+        "Where did most of my money go?",
+        "What is my current balance?",
         "Active subscriptions?",
-        "UPI spend this month?",
-        "How much did I spend last month?"
+        "Compare this month vs last month"
     )
 
     Column(
@@ -231,67 +192,105 @@ fun InsightsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Local Financial Assistant
+            // 1. Local Financial Assistant — tap anywhere to open full chat window
             item {
-                OutflowCard(modifier = Modifier.plasmaScreenReveal(order = 0, isHero = true)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = colors.accentPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text("Local Financial Assistant", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                OutflowCard(
+                    onClick = { onOpenAssistantChat(null) },
+                    modifier = Modifier.plasmaScreenReveal(order = 0, isHero = true)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(colors.accentPrimary, colors.accentSecondary))),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Local Financial Assistant",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.inkPrimary
+                                )
+                                Text(
+                                    text = "100% on-device • Tap to chat freely",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.inkSecondary
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.accentSoft)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Chat",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.accentPrimary
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = "Open Financial Assistant chat",
+                                    tint = colors.accentPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "100% on-device. Ask about categories, UPI spend, subscriptions, or last month.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.inkSecondary
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = questionText,
-                            onValueChange = { questionText = it },
-                            placeholder = { Text("Ask your finances...") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        IconButton(onClick = {
-                            viewModel.askQuestion(questionText)
-                            questionText = ""
-                        }) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.backgroundSecondary,
+                        border = BorderStroke(1.dp, colors.divider)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = "Ask",
-                                tint = colors.accentPrimary
+                                imageVector = Icons.AutoMirrored.Rounded.Chat,
+                                contentDescription = null,
+                                tint = colors.accentPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Ask about balances, merchants, daily limit, or any doubts...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.inkMuted
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(quickPrompts) { prompt ->
                             AssistChip(
-                                onClick = { viewModel.askQuestion(prompt) },
+                                onClick = { onOpenAssistantChat(prompt) },
                                 label = { Text(prompt, style = MaterialTheme.typography.labelMedium) }
-                            )
-                        }
-                    }
-                    state.latestAnswer?.let { ans ->
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(colors.accentSoft)
-                                .padding(12.dp)
-                        ) {
-                            Text(
-                                text = if (state.privateMode) "Disable Private Mode to view financial answers." else ans.answerText,
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                color = colors.inkPrimary
                             )
                         }
                     }

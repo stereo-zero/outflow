@@ -1,6 +1,7 @@
 package com.outflow.finance.navigation
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -80,6 +81,7 @@ import com.outflow.finance.feature.budgets.SafeToSpendScreen
 import com.outflow.finance.feature.export.ExportScreen
 import com.outflow.finance.feature.goals.SavingsGoalsScreen
 import com.outflow.finance.feature.home.HomeScreen
+import com.outflow.finance.feature.insights.AssistantChatScreen
 import com.outflow.finance.feature.insights.InsightsScreen
 import com.outflow.finance.feature.onboarding.OnboardingScreen
 import com.outflow.finance.feature.onboarding.OnboardingSetupData
@@ -121,6 +123,8 @@ object OutflowRoutes {
     const val SUBSCRIPTIONS = "subscriptions"
     const val GOALS = "goals"
     const val INSIGHTS = "insights"
+    const val ASSISTANT_CHAT = "assistant_chat"
+    const val ASSISTANT_CHAT_PATTERN = "assistant_chat?prompt={prompt}"
     const val REVIEW_QUEUE = "review_queue"
     const val SETTINGS = "settings"
     const val EXPORT = "export"
@@ -132,6 +136,9 @@ object OutflowRoutes {
         if (txId.isNullOrBlank()) ADD_EXPENSE else "$ADD_EXPENSE?txId=$txId"
 
     fun paymentDetail(txId: String): String = "$PAYMENT_DETAIL/$txId"
+
+    fun assistantChat(prompt: String? = null): String =
+        if (prompt.isNullOrBlank()) ASSISTANT_CHAT else "$ASSISTANT_CHAT?prompt=${Uri.encode(prompt)}"
 }
 
 data class ShellUiState(
@@ -589,7 +596,29 @@ fun OutflowNavHost(
             }
 
             composable(OutflowRoutes.INSIGHTS) {
-                InsightsScreen(onBack = { navController.popBackStack() })
+                InsightsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenAssistantChat = { prompt ->
+                        navController.navigate(OutflowRoutes.assistantChat(prompt))
+                    }
+                )
+            }
+
+            composable(
+                route = OutflowRoutes.ASSISTANT_CHAT_PATTERN,
+                arguments = listOf(
+                    navArgument("prompt") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
+                )
+            ) { entry ->
+                val initialPrompt = entry.arguments?.getString("prompt")
+                AssistantChatScreen(
+                    initialPrompt = initialPrompt,
+                    onBack = { navController.popBackStack() }
+                )
             }
 
             composable(OutflowRoutes.REVIEW_QUEUE) {

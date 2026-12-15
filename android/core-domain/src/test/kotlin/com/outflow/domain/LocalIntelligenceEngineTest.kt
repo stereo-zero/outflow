@@ -6,13 +6,16 @@ import com.outflow.domain.intelligence.FutureBalanceEstimator
 import com.outflow.domain.intelligence.LocalFinancialQueryEngine
 import com.outflow.domain.intelligence.MoneyLeakDetector
 import com.outflow.domain.intelligence.SubscriptionDetector
+import com.outflow.domain.model.Account
 import com.outflow.domain.model.ClockProvider
 import com.outflow.domain.model.PaymentMethod
+import com.outflow.domain.model.SavingsGoal
 import com.outflow.domain.model.Subscription
 import com.outflow.domain.model.SubscriptionFrequency
 import com.outflow.domain.model.Transaction
 import com.outflow.domain.model.TransactionDirection
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -134,6 +137,61 @@ class LocalIntelligenceEngineTest {
         val upiQ = engine.answer("How much did I pay via UPI?", txs, subs)
         assertEquals(75000L, upiQ.matchedAmountPaise)
         assertEquals(2, upiQ.matchedCount)
+    }
+
+    @Test
+    fun `financial assistant chat handles greetings, merchants, balances, comparisons, goals, and app doubts`() {
+        val accounts = listOf(
+            Account(id = "acc_1", displayName = "HDFC Savings", openingBalancePaise = 500000L),
+            Account(id = "acc_cash", displayName = "Cash Wallet", openingBalancePaise = 100000L)
+        )
+        val goals = listOf(
+            SavingsGoal(id = "g1", name = "Emergency Fund", targetPaise = 1000000L, allocatedPaise = 400000L)
+        )
+        val txs = listOf(
+            expense("t1", 45000L, "Swiggy", "cat_food", epoch(today), PaymentMethod.UPI),
+            expense("t2", 30000L, "Uber", "cat_transport", epoch(today.minusDays(1)), PaymentMethod.UPI),
+            expense("t3", 120000L, "Amazon", "cat_shopping", epoch(LocalDate.of(2026, 11, 15)), PaymentMethod.CREDIT_CARD)
+        )
+        val engine = LocalFinancialQueryEngine(clock)
+
+        val hi = engine.answer("Hi!", txs, accounts = accounts, userName = "Anfas")
+        assertFalse(hi.isSensitiveFinancialData)
+        assertTrue(hi.answerText.contains("Anfas"))
+        assertTrue(hi.followUpPrompts.isNotEmpty())
+
+        val doubt = engine.answer("How does Safe to Spend work?", txs)
+        assertFalse(doubt.isSensitiveFinancialData)
+        assertTrue(doubt.answerText.contains("1-to-1"))
+
+        val cancelDoubt = engine.answer("Why don't income and expenses cancel each other?", txs)
+        assertFalse(cancelDoubt.isSensitiveFinancialData)
+        assertTrue(cancelDoubt.answerText.contains("independently"))
+
+        val bal = engine.answer("What is my current balance?", txs, accounts = accounts)
+        // 500000 + 100000 - (45000 + 30000 + 120000) = 405000 paise (₹4,050)
+        assertEquals(405000L, bal.matchedAmountPaise)
+        assertTrue(bal.answerText.contains("₹4,050"))
+        assertTrue(bal.answerText.contains("HDFC Savings"))
+
+        val merchantQ = engine.answer("How much did I spend on Swiggy?", txs)
+        assertEquals(45000L, merchantQ.matchedAmountPaise)
+        assertTrue(merchantQ.answerText.contains("Swiggy"))
+
+        val yesterdayQ = engine.answer("How much did I spend yesterday?", txs)
+        assertEquals(30000L, yesterdayQ.matchedAmountPaise)
+
+        val compareQ = engine.answer("Compare this month vs last month", txs)
+        assertTrue(compareQ.answerText.contains("LESS"))
+        assertTrue(compareQ.answerText.contains("₹750"))
+        assertTrue(compareQ.answerText.contains("₹1,200"))
+
+        val safeQ = engine.answer("What is my Safe to Spend today?", txs, monthlyBudgetPaise = 1700000L)
+        assertTrue(safeQ.answerText.contains("left today"))
+
+        val goalQ = engine.answer("How are my savings goals doing?", txs, savingsGoals = goals)
+        assertEquals(400000L, goalQ.matchedAmountPaise)
+        assertTrue(goalQ.answerText.contains("Emergency Fund"))
     }
 
     private fun expense(
