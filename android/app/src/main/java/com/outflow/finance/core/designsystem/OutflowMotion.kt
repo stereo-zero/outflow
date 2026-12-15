@@ -1,16 +1,10 @@
 package com.outflow.finance.core.designsystem
 
 import android.os.Build
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -20,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +41,6 @@ import com.outflow.domain.formatting.IndianRupeeFormatter
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.floor
-import kotlin.math.pow
 
 /**
  * Provides the live signed page offset for the current tab inside the main HorizontalPager:
@@ -161,9 +153,9 @@ fun Modifier.plasmaScreenReveal(
 }
 
 /**
- * Plasma-style rolling odometer count-up with vertical motion blur and feathered vertical edge mask.
- * Triggers a silky 0 -> balance slot-reel count-up whenever Total Balance is unhidden (or updated).
- * Uses tabular figures ("tnum") so digit columns never shift horizontally while rolling.
+ * Plasma-style per-digit rolling odometer with velocity vertical motion blur and feathered reel mask.
+ * Immediately spins every digit column upward on frame 1 when Total Balance is unhidden (or updated),
+ * locking digits left-to-right with staggered deceleration — matching Plasma's balance count-up.
  */
 @Composable
 fun PlasmaRollingBalanceText(
@@ -175,10 +167,13 @@ fun PlasmaRollingBalanceText(
 ) {
     val reducedMotion = LocalReducedMotion.current
     val tabularStyle = remember(style) { style.copy(fontFeatureSettings = "tnum") }
+    val targetFormatted = remember(amountPaise) {
+        IndianRupeeFormatter.formatPaise(amountPaise, masked = false)
+    }
 
     if (reducedMotion) {
         Text(
-            text = IndianRupeeFormatter.formatPaise(amountPaise, masked = privateMode),
+            text = if (privateMode) IndianRupeeFormatter.MASKED_DISPLAY else targetFormatted,
             style = tabularStyle,
             color = color,
             maxLines = 1,
@@ -187,150 +182,105 @@ fun PlasmaRollingBalanceText(
         return
     }
 
+    // Keep state hoisted ABOVE privateMode branch so hiding pre-arms progress = 0f for frame-1 unhide roll!
     var wasPrivate by remember { mutableStateOf(privateMode) }
-    var lastVisiblePaise by remember { mutableLongStateOf(amountPaise) }
-    var startPaise by remember { mutableDoubleStateOf(amountPaise.toDouble()) }
-    var endPaise by remember { mutableDoubleStateOf(amountPaise.toDouble()) }
-    val progress = remember { Animatable(1f) }
-    val countUpEase = remember { CubicBezierEasing(0.16f, 1f, 0.30f, 1f) }
+    var lastAmountPaise by remember { mutableLongStateOf(amountPaise) }
+    val progress = remember { Animatable(if (privateMode) 0f else 1f) }
 
     LaunchedEffect(privateMode, amountPaise) {
         if (privateMode) {
             wasPrivate = true
-        } else {
-            val unhidNow = wasPrivate
+            progress.snapTo(0f)
+        } else if (wasPrivate || lastAmountPaise != amountPaise) {
             wasPrivate = false
-            val from = if (unhidNow) 0.0 else lastVisiblePaise.toDouble()
-            val to = amountPaise.toDouble()
-            lastVisiblePaise = amountPaise
-
-            if (from != to) {
-                startPaise = from
-                endPaise = to
-                progress.snapTo(0f)
-                progress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(
-                        durationMillis = if (unhidNow) 920 else 680,
-                        easing = countUpEase
-                    )
+            lastAmountPaise = amountPaise
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = 1350,
+                    easing = LinearEasing
                 )
-            } else {
-                startPaise = to
-                endPaise = to
-                progress.snapTo(1f)
-            }
+            )
         }
     }
 
-    AnimatedContent(
-        targetState = privateMode,
-        transitionSpec = {
-            if (!targetState) {
-                // Unhiding: lift in smoothly as odometer rolls up
-                (slideInVertically(tween(240, easing = countUpEase)) { it / 3 } + fadeIn(tween(200))) togetherWith
-                    (slideOutVertically(tween(180)) { -it / 3 } + fadeOut(tween(140)))
-            } else {
-                // Hiding: tuck down cleanly into masked dots
-                (slideInVertically(tween(220, easing = countUpEase)) { -it / 3 } + fadeIn(tween(180))) togetherWith
-                    (slideOutVertically(tween(180)) { it / 3 } + fadeOut(tween(140)))
-            }
-        },
-        label = "balancePrivacyReveal",
-        modifier = modifier
-    ) { isMasked ->
-        if (isMasked) {
-            Text(
-                text = IndianRupeeFormatter.MASKED_DISPLAY,
-                style = tabularStyle,
-                color = color,
-                maxLines = 1
-            )
-        } else {
-            val p = progress.value
-            val currentPaiseDouble = startPaise + (endPaise - startPaise) * p
-            val isAnimating = p < 0.999f
-            val targetFormatted = remember(amountPaise) {
-                IndianRupeeFormatter.formatPaise(amountPaise, masked = false)
-            }
-            val targetHasPaise = amountPaise % 100L != 0L
-            val currentFormatted = if (isAnimating) {
-                val displayPaise = if (targetHasPaise) {
-                    currentPaiseDouble.toLong()
+    if (privateMode) {
+        Text(
+            text = IndianRupeeFormatter.MASKED_DISPLAY,
+            style = tabularStyle,
+            color = color,
+            maxLines = 1,
+            modifier = modifier
+        )
+        return
+    }
+
+    val p = progress.value
+    if (p >= 0.999f) {
+        Text(
+            text = targetFormatted,
+            style = tabularStyle,
+            color = color,
+            maxLines = 1,
+            modifier = modifier
+        )
+    } else {
+        val totalDigits = targetFormatted.count { it.isDigit() }.coerceAtLeast(1)
+        var digitIdx = 0
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = modifier
+        ) {
+            targetFormatted.forEach { ch ->
+                if (!ch.isDigit()) {
+                    Text(
+                        text = ch.toString(),
+                        style = tabularStyle,
+                        color = color,
+                        maxLines = 1
+                    )
                 } else {
-                    (currentPaiseDouble.toLong() / 100L) * 100L
-                }
-                IndianRupeeFormatter.formatPaise(
-                    paise = displayPaise,
-                    showPaiseIfNonZero = targetHasPaise,
-                    masked = false
-                )
-            } else {
-                targetFormatted
-            }
+                    val idx = digitIdx++
+                    val targetDigit = ch - '0'
+                    // Stagger lock-in left-to-right: leftmost digit settles at p=0.58, rightmost at p=1.0
+                    val settleAt = (0.58f + (idx.toFloat() / totalDigits.toFloat()) * 0.42f).coerceIn(0.58f, 1.0f)
+                    val localT = (p / settleAt).coerceIn(0f, 1f)
+                    // Smooth cubic ease-out: fast energetic blur at start, graceful slot-by-slot settle at end
+                    val inv = 1f - localT
+                    val eased = 1f - (inv * inv * inv)
+                    // Instantaneous derivative of 1-(1-t)^3 is 3*(1-t)^2
+                    val velocity = 3f * inv * inv
 
-            if (!isAnimating) {
-                Text(
-                    text = targetFormatted,
-                    style = tabularStyle,
-                    color = color,
-                    maxLines = 1
-                )
-            } else {
-                // Count total integer digits & whether paise decimals are displayed in target
-                val absCurrentRupees = abs(currentPaiseDouble) / 100.0
-                val deltaRupees = abs(endPaise - startPaise) / 100.0
-                // Derivative proxy of ease-out curve: highest near p=0, smoothly reaches 0 at p=1
-                val speedFactor = ((1f - p) * (1f - p) * 2.6f).coerceIn(0f, 2.6f)
+                    // Each digit spins progressively more revolutions (left: ~1.5 turns, right: ~4-6 turns)
+                    val extraCycles = 1 + idx
+                    val totalSteps = (extraCycles * 10 + targetDigit).toFloat()
+                    val currentStep = totalSteps * eased
 
-                val dotIdx = currentFormatted.indexOf('.')
-                val intPartEnd = if (dotIdx >= 0) dotIdx else currentFormatted.length
-                val intDigitsCount = currentFormatted.substring(0, intPartEnd).count { it.isDigit() }
-                var seenIntDigits = 0
-                var seenFracDigits = 0
+                    val baseDigit = (floor(currentStep).toInt() % 10 + 10) % 10
+                    val nextDigit = (baseDigit + 1) % 10
+                    val frac = (currentStep - floor(currentStep)).coerceIn(0f, 1f)
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    currentFormatted.forEachIndexed { idx, ch ->
-                        if (!ch.isDigit()) {
-                            Text(
-                                text = ch.toString(),
-                                style = tabularStyle,
-                                color = color,
-                                maxLines = 1
-                            )
-                        } else {
-                            val placeValue: Double = if (idx < intPartEnd) {
-                                val power = (intDigitsCount - 1 - seenIntDigits).coerceAtLeast(0)
-                                seenIntDigits++
-                                10.0.pow(power)
-                            } else {
-                                seenFracDigits++
-                                10.0.pow(-seenFracDigits)
-                            }
-                            val continuousPos = absCurrentRupees / placeValue
-                            val baseDigit = (floor(continuousPos).toLong() % 10L).toInt().coerceIn(0, 9)
-                            val nextDigit = (baseDigit + 1) % 10
-                            val frac = (continuousPos - floor(continuousPos)).toFloat().coerceIn(0f, 1f)
-                            // Digits spinning fast (lower place values early in animation) get Plasma vertical motion blur
-                            val slotSpeed = ((deltaRupees / placeValue) * speedFactor).toFloat()
-                            val blurDp = when {
-                                slotSpeed > 22f -> 4.2f
-                                slotSpeed > 10f -> 2.8f
-                                slotSpeed > 4f -> 1.5f
-                                slotSpeed > 1.5f -> 0.6f
-                                else -> 0f
-                            }
-
-                            OdometerDigitSlot(
-                                currentDigit = baseDigit,
-                                nextDigit = nextDigit,
-                                fraction = frac,
-                                blurDp = blurDp,
-                                style = tabularStyle,
-                                color = color
-                            )
-                        }
+                    // Pronounced Plasma vertical motion blur while spinning fast, crystal sharp as it locks
+                    val angularSpeed = velocity * (totalSteps / 10f)
+                    val blurDp = when {
+                        localT >= 0.96f -> 0f
+                        angularSpeed > 4.5f -> 6.5f
+                        angularSpeed > 2.5f -> 4.5f
+                        angularSpeed > 1.2f -> 2.6f
+                        angularSpeed > 0.45f -> 1.1f
+                        else -> 0f
                     }
+
+                    OdometerDigitSlot(
+                        currentDigit = baseDigit,
+                        nextDigit = nextDigit,
+                        fraction = frac,
+                        blurDp = blurDp,
+                        style = tabularStyle,
+                        color = color
+                    )
                 }
             }
         }
