@@ -1,6 +1,15 @@
 package com.outflow.finance.navigation
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -284,11 +293,104 @@ fun OutflowNavHost(
         }
     }
 
+    val reducedMotion = shellState.preferences.reducedMotion
+    // Apple UIKit / SwiftUI fluid ease-out curve
+    val appleEaseOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val iosPushEase = remember { CubicBezierEasing(0.28f, 0.11f, 0.25f, 1f) }
+
+    fun routeTabIndex(route: String?): Int = when {
+        route == OutflowRoutes.HOME -> 0
+        route?.startsWith(OutflowRoutes.TRANSACTIONS) == true -> 1
+        route == OutflowRoutes.ANALYTICS -> 2
+        route == OutflowRoutes.BUDGETS -> 3
+        else -> -1
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
             startDestination = startDestination,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            enterTransition = {
+                if (reducedMotion) {
+                    fadeIn(tween(150))
+                } else {
+                    val fromIdx = routeTabIndex(initialState.destination.route)
+                    val toIdx = routeTabIndex(targetState.destination.route)
+                    val targetRoute = targetState.destination.route
+                    when {
+                        // Modal slide-up for Add Expense
+                        targetRoute?.startsWith(OutflowRoutes.ADD_EXPENSE) == true ->
+                            slideInVertically(tween(340, easing = appleEaseOut)) { it } +
+                                fadeIn(tween(220))
+                        // Directional fluid glide between primary tabs (Home <-> Transactions <-> Analytics <-> Budgets)
+                        fromIdx >= 0 && toIdx >= 0 -> {
+                            val dir = if (toIdx >= fromIdx) 1 else -1
+                            slideInHorizontally(tween(300, easing = appleEaseOut)) { fullWidth ->
+                                (fullWidth * 0.18f * dir).toInt()
+                            } + fadeIn(tween(240, easing = appleEaseOut))
+                        }
+                        // Apple iOS push from right for detail & settings screens
+                        else ->
+                            slideInHorizontally(tween(340, easing = iosPushEase)) { it } +
+                                fadeIn(tween(200))
+                    }
+                }
+            },
+            exitTransition = {
+                if (reducedMotion) {
+                    fadeOut(tween(150))
+                } else {
+                    val fromIdx = routeTabIndex(initialState.destination.route)
+                    val toIdx = routeTabIndex(targetState.destination.route)
+                    val targetRoute = targetState.destination.route
+                    when {
+                        targetRoute?.startsWith(OutflowRoutes.ADD_EXPENSE) == true ->
+                            fadeOut(tween(260), targetAlpha = 0.88f)
+                        fromIdx >= 0 && toIdx >= 0 -> {
+                            val dir = if (toIdx >= fromIdx) -1 else 1
+                            slideOutHorizontally(tween(280, easing = appleEaseOut)) { fullWidth ->
+                                (fullWidth * 0.12f * dir).toInt()
+                            } + fadeOut(tween(220))
+                        }
+                        // Classic iOS 28% parallax push-back on underlying screen
+                        else ->
+                            slideOutHorizontally(tween(340, easing = iosPushEase)) { fullWidth ->
+                                -(fullWidth * 0.28f).toInt()
+                            } + fadeOut(tween(280), targetAlpha = 0.86f)
+                    }
+                }
+            },
+            popEnterTransition = {
+                if (reducedMotion) {
+                    fadeIn(tween(150))
+                } else {
+                    val fromRoute = initialState.destination.route
+                    when {
+                        fromRoute?.startsWith(OutflowRoutes.ADD_EXPENSE) == true ->
+                            fadeIn(tween(260))
+                        else ->
+                            slideInHorizontally(tween(340, easing = iosPushEase)) { fullWidth ->
+                                -(fullWidth * 0.28f).toInt()
+                            } + fadeIn(tween(260), initialAlpha = 0.86f)
+                    }
+                }
+            },
+            popExitTransition = {
+                if (reducedMotion) {
+                    fadeOut(tween(150))
+                } else {
+                    val fromRoute = initialState.destination.route
+                    when {
+                        fromRoute?.startsWith(OutflowRoutes.ADD_EXPENSE) == true ->
+                            slideOutVertically(tween(300, easing = appleEaseOut)) { it } +
+                                fadeOut(tween(200))
+                        else ->
+                            slideOutHorizontally(tween(340, easing = iosPushEase)) { it } +
+                                fadeOut(tween(220))
+                    }
+                }
+            }
         ) {
             composable(OutflowRoutes.WELCOME) {
                 WelcomeScreen(
@@ -484,12 +586,26 @@ fun OutflowNavHost(
             }
         }
 
-        if (selectedTab != null) {
-            FloatingPillNavBar(
-                selectedTab = selectedTab,
-                onSelectTab = ::navigateToTab,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
+        AnimatedVisibility(
+            visible = selectedTab != null,
+            enter = if (reducedMotion) {
+                fadeIn(tween(150))
+            } else {
+                slideInVertically(tween(280, easing = appleEaseOut)) { it } + fadeIn(tween(200))
+            },
+            exit = if (reducedMotion) {
+                fadeOut(tween(150))
+            } else {
+                slideOutVertically(tween(220, easing = appleEaseOut)) { it } + fadeOut(tween(160))
+            },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            if (selectedTab != null) {
+                FloatingPillNavBar(
+                    selectedTab = selectedTab,
+                    onSelectTab = ::navigateToTab
+                )
+            }
         }
     }
 }
