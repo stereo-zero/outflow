@@ -1,5 +1,6 @@
 package com.outflow.finance
 
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -71,6 +72,12 @@ class MainActivity : FragmentActivity() {
                     ThemeMode.SYSTEM -> isSystemInDarkTheme()
                     ThemeMode.LIGHT -> false
                     ThemeMode.DARK -> true
+                }
+
+                LaunchedEffect(darkTheme) {
+                    val windowBg = if (darkTheme) 0xFF0E0D14.toInt() else 0xFFFAF9FC.toInt()
+                    window.setBackgroundDrawable(ColorDrawable(windowBg))
+                    window.decorView.setBackgroundColor(windowBg)
                 }
 
                 val requiresLock = activePrefs.appLockEnabled && activePrefs.hasPinConfigured && !isUnlocked.value

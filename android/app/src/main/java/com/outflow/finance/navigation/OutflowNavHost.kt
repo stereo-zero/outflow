@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
@@ -65,6 +66,7 @@ import com.outflow.finance.core.designsystem.LocalReducedMotion
 import com.outflow.finance.core.designsystem.LocalTabPageOffset
 import com.outflow.finance.core.designsystem.OutflowMotionSpecs
 import com.outflow.finance.core.designsystem.OutflowTab
+import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.preferences.UserPreferences
 import com.outflow.finance.core.preferences.UserPreferencesRepository
 import com.outflow.finance.data.repository.AccountRepository
@@ -333,8 +335,14 @@ fun OutflowNavHost(
         }
     }
 
+    val bgColor = OutflowTheme.colors.background
+
     CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bgColor)
+    ) {
         NavHost(
             navController = navController,
             startDestination = startDestination,
@@ -452,8 +460,12 @@ fun OutflowNavHost(
             composable(OutflowRoutes.HOME) {
                 // Multi-plane Plasma-style HorizontalPager:
                 // Each tab receives a zero-recomposition LocalTabPageOffset lambda so its hero card
-                // sweeps in 3D while lower sections follow with staggered parallax, over a morphing top aura.
-                Box(modifier = Modifier.fillMaxSize()) {
+                // sweeps in 3D while lower sections follow with staggered parallax.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(bgColor)
+                ) {
                     HorizontalPager(
                         state = pagerState,
                         beyondViewportPageCount = 2,
