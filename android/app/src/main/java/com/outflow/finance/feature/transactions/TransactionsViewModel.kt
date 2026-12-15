@@ -66,10 +66,16 @@ class TransactionsViewModel @Inject constructor(
 
     private val searchQueryFlow = MutableStateFlow("")
     private val selectedCategoryFlow = MutableStateFlow<String?>(null)
+    private val pendingDeletedIdsFlow = MutableStateFlow<Set<String>>(emptySet())
     private var lastDeletedTransaction: Transaction? = null
 
     val uiState: StateFlow<TransactionsUiState> = combine(
-        transactionRepository.observeAll(),
+        combine(
+            transactionRepository.observeAll(),
+            pendingDeletedIdsFlow
+        ) { allTxs, pendingDeleted ->
+            if (pendingDeleted.isEmpty()) allTxs else allTxs.filterNot { it.id in pendingDeleted }
+        },
         categoryRepository.observeAll(),
         accountRepository.observeActive(),
         budgetRepository.observeAll(),
@@ -188,16 +194,24 @@ class TransactionsViewModel @Inject constructor(
 
     fun deleteTransaction(transaction: Transaction) {
         lastDeletedTransaction = transaction
+        pendingDeletedIdsFlow.value = pendingDeletedIdsFlow.value + transaction.id
         viewModelScope.launch {
             transactionRepository.deleteById(transaction.id)
         }
     }
 
+    fun restoreTransaction(transaction: Transaction) {
+        if (lastDeletedTransaction?.id == transaction.id) {
+            lastDeletedTransaction = null
+        }
+        pendingDeletedIdsFlow.value = pendingDeletedIdsFlow.value - transaction.id
+        viewModelScope.launch {
+            transactionRepository.upsert(transaction)
+        }
+    }
+
     fun undoDelete() {
         val tx = lastDeletedTransaction ?: return
-        lastDeletedTransaction = null
-        viewModelScope.launch {
-            transactionRepository.upsert(tx)
-        }
+        restoreTransaction(tx)
     }
 }

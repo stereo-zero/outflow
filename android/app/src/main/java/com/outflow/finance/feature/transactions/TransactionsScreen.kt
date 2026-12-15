@@ -44,8 +44,11 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,10 +104,10 @@ fun TransactionsScreen(
             val result = snackbarHostState.showSnackbar(
                 message = "Deleted ${tx.merchantName}",
                 actionLabel = "Undo",
-                duration = SnackbarDuration.Short
+                duration = SnackbarDuration.Long
             )
             if (result == SnackbarResult.ActionPerformed) {
-                viewModel.undoDelete()
+                viewModel.restoreTransaction(tx)
             }
         }
     }
@@ -272,66 +275,86 @@ fun TransactionsScreen(
 
                             OutflowCard(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                                 group.transactions.forEachIndexed { index, tx ->
-                                    val dismissState = rememberSwipeToDismissBoxState(
-                                        confirmValueChange = { value ->
-                                            if (value == SwipeToDismissBoxValue.EndToStart) {
-                                                handleDelete(tx)
-                                                true
-                                            } else {
-                                                false
+                                    key(tx.id) {
+                                        var armedForDelete by remember { mutableStateOf(false) }
+                                        val dismissState = rememberSwipeToDismissBoxState(
+                                            confirmValueChange = { value ->
+                                                if (value == SwipeToDismissBoxValue.EndToStart) {
+                                                    armedForDelete = true
+                                                    true
+                                                } else {
+                                                    false
+                                                }
+                                            },
+                                            positionalThreshold = { totalDistance -> totalDistance * 0.40f }
+                                        )
+
+                                        // Ensure a newly entered or Undo-restored row always starts settled without re-deleting
+                                        LaunchedEffect(Unit) {
+                                            if (!armedForDelete && dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
+                                                dismissState.snapTo(SwipeToDismissBoxValue.Settled)
                                             }
                                         }
-                                    )
-                                    val category = state.categoriesById[tx.categoryId]
-                                    val isExpense = tx.direction == TransactionDirection.EXPENSE
-                                    val timeStr = Instant.ofEpochMilli(tx.occurredAtEpochMs)
-                                        .atZone(ZoneId.systemDefault())
-                                        .format(timeFmt)
-                                    val amountStr = if (state.privateMode) {
-                                        IndianRupeeFormatter.MASKED_DISPLAY
-                                    } else {
-                                        val base = IndianRupeeFormatter.formatPaise(tx.amountPaise)
-                                        if (isExpense) "-$base" else "+$base"
-                                    }
 
-                                    SwipeToDismissBox(
-                                        state = dismissState,
-                                        enableDismissFromStartToEnd = false,
-                                        backgroundContent = {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .background(colors.expenseSoft)
-                                                    .padding(horizontal = 16.dp),
-                                                contentAlignment = Alignment.CenterEnd
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.DeleteOutline,
-                                                    contentDescription = "Delete",
-                                                    tint = colors.expense
+                                        // Trigger delete only after a user-initiated swipe finishes settling at EndToStart
+                                        LaunchedEffect(dismissState.currentValue, armedForDelete) {
+                                            if (armedForDelete && dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
+                                                armedForDelete = false
+                                                handleDelete(tx)
+                                            }
+                                        }
+
+                                        val category = state.categoriesById[tx.categoryId]
+                                        val isExpense = tx.direction == TransactionDirection.EXPENSE
+                                        val timeStr = Instant.ofEpochMilli(tx.occurredAtEpochMs)
+                                            .atZone(ZoneId.systemDefault())
+                                            .format(timeFmt)
+                                        val amountStr = if (state.privateMode) {
+                                            IndianRupeeFormatter.MASKED_DISPLAY
+                                        } else {
+                                            val base = IndianRupeeFormatter.formatPaise(tx.amountPaise)
+                                            if (isExpense) "-$base" else "+$base"
+                                        }
+
+                                        SwipeToDismissBox(
+                                            state = dismissState,
+                                            enableDismissFromStartToEnd = false,
+                                            backgroundContent = {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(colors.expenseSoft)
+                                                        .padding(horizontal = 16.dp),
+                                                    contentAlignment = Alignment.CenterEnd
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.DeleteOutline,
+                                                        contentDescription = "Delete",
+                                                        tint = colors.expense
+                                                    )
+                                                }
+                                            }
+                                        ) {
+                                            Box(modifier = Modifier.background(colors.surface)) {
+                                                TransactionRowItem(
+                                                    merchantName = tx.merchantName,
+                                                    subtitle = "${category?.name ?: "Others"} · $timeStr",
+                                                    amountFormatted = amountStr,
+                                                    isExpense = isExpense,
+                                                    categoryIconKey = category?.iconKey ?: "category",
+                                                    categoryColorHex = category?.colorHex ?: "#FF710D",
+                                                    onClick = { onOpenTransactionDetail(tx.id) }
                                                 )
                                             }
                                         }
-                                    ) {
-                                        Box(modifier = Modifier.background(colors.surface)) {
-                                            TransactionRowItem(
-                                                merchantName = tx.merchantName,
-                                                subtitle = "${category?.name ?: "Others"} · $timeStr",
-                                                amountFormatted = amountStr,
-                                                isExpense = isExpense,
-                                                categoryIconKey = category?.iconKey ?: "category",
-                                                categoryColorHex = category?.colorHex ?: "#FF710D",
-                                                onClick = { onOpenTransactionDetail(tx.id) }
+
+                                        if (index < group.transactions.lastIndex) {
+                                            HorizontalDivider(
+                                                color = colors.divider,
+                                                modifier = Modifier.padding(start = 60.dp)
                                             )
                                         }
-                                    }
-
-                                    if (index < group.transactions.lastIndex) {
-                                        HorizontalDivider(
-                                            color = colors.divider,
-                                            modifier = Modifier.padding(start = 60.dp)
-                                        )
                                     }
                                 }
                             }
