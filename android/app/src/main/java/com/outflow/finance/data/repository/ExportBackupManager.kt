@@ -76,6 +76,9 @@ data class RestoreSummary(
 )
 
 private const val BACKUP_PBKDF2_ITERATIONS = 120_000
+private const val BACKUP_MIN_ITERATIONS = 100_000
+private const val BACKUP_MAX_ITERATIONS = 1_000_000
+private const val BACKUP_MAX_BYTES = 25 * 1024 * 1024
 private const val BACKUP_KEY_BITS = 256
 private const val BACKUP_SALT_BYTES = 16
 private const val BACKUP_IV_BYTES = 12
@@ -375,15 +378,25 @@ class ExportBackupManager @Inject constructor(
         passphrase: String,
         inputStream: InputStream
     ): RestoreSummary = withContext(Dispatchers.IO) {
-        val rawEnvelope = inputStream.readBytes().toString(Charsets.UTF_8)
+        val rawBytes = readBoundedBytes(inputStream, BACKUP_MAX_BYTES)
+        val rawEnvelope = rawBytes.toString(Charsets.UTF_8)
         val envelope = json.decodeFromString<EncryptedBackupEnvelopeV1>(rawEnvelope)
-        require(envelope.schemaVersion == 1 && envelope.format == "outflow-backup-v1") {
-            "Unsupported backup format or version"
+        require(
+            envelope.schemaVersion == 1 &&
+                envelope.format == "outflow-backup-v1" &&
+                envelope.kdf == "PBKDF2WithHmacSHA256" &&
+                envelope.cipher == "AES/GCM/NoPadding" &&
+                envelope.iterations in BACKUP_MIN_ITERATIONS..BACKUP_MAX_ITERATIONS
+        ) {
+            "Unsupported backup format or invalid cryptographic parameters"
         }
 
         val salt = Base64.getDecoder().decode(envelope.saltBase64)
         val iv = Base64.getDecoder().decode(envelope.ivBase64)
         val ciphertext = Base64.getDecoder().decode(envelope.ciphertextBase64)
+        require(salt.size >= BACKUP_SALT_BYTES && iv.size == BACKUP_IV_BYTES && ciphertext.size >= BACKUP_GCM_TAG_BITS / 8) {
+            "Malformed encrypted backup parameters"
+        }
         val chars = passphrase.toCharArray()
         val keyBytes = deriveBackupKey(chars, salt, envelope.iterations)
 
@@ -404,6 +417,8 @@ class ExportBackupManager @Inject constructor(
             chars.fill('\u0000')
             keyBytes.fill(0)
         }
+
+        validateRestoredPayload(payload)
 
         database.withTransaction {
             // Clear existing tables in reverse FK dependency order
@@ -452,15 +467,44 @@ class ExportBackupManager @Inject constructor(
         }
     }
 
+    private fun readBoundedBytes(inputStream: InputStream, maxBytes: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = inputStream.read(buffer)
+            if (read == -1) break
+            total += read
+            require(total <= maxBytes) { "Backup file exceeds maximum safe size (${maxBytes / (1024 * 1024)} MB)" }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    private fun validateRestoredPayload(payload: BackupPayloadV1) {
+        require(payload.schemaVersion == 1) { "Unsupported backup payload version" }
+        require(payload.transactions.all { it.id.isNotBlank() && it.amountPaise >= 0L && it.merchantName.length <= 512 && it.notes.length <= 2048 }) {
+            "Backup contains invalid transaction fields"
+        }
+        require(payload.budgets.all { it.id.isNotBlank() && it.limitPaise >= 0L }) {
+            "Backup contains invalid budget fields"
+        }
+        require(payload.subscriptions.all { it.id.isNotBlank() && it.amountPaise >= 0L }) {
+            "Backup contains invalid subscription fields"
+        }
+        require(payload.savingsGoals.all { it.id.isNotBlank() && it.targetPaise >= 0L && it.allocatedPaise >= 0L }) {
+            "Backup contains invalid savings goal fields"
+        }
+    }
+
     companion object {
         private val FORMULA_PREFIXES = charArrayOf('=', '+', '-', '@', '\t', '\r')
 
         internal fun escapeCsvCell(raw: String): String {
-            val neutralized = if (raw.isNotEmpty() && raw[0] in FORMULA_PREFIXES) {
-                "'$raw"
-            } else {
-                raw
-            }
+            val trimmedLeading = raw.trimStart(' ')
+            val hasFormulaPrefix = (trimmedLeading.isNotEmpty() && trimmedLeading[0] in FORMULA_PREFIXES) ||
+                (raw.isNotEmpty() && raw[0] in FORMULA_PREFIXES)
+            val neutralized = if (hasFormulaPrefix) "'$raw" else raw
             val needsQuoting = neutralized.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
             return if (needsQuoting) {
                 "\"${neutralized.replace("\"", "\"\"")}\""
