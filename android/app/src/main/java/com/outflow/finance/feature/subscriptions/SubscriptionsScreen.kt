@@ -121,6 +121,12 @@ class SubscriptionsViewModel @Inject constructor(
         }
     }
 
+    fun delete(sub: Subscription) {
+        viewModelScope.launch {
+            subscriptionRepository.deleteById(sub.id)
+        }
+    }
+
     fun saveSubscription(existing: Subscription?, merchant: String, amountRupees: Double, frequency: SubscriptionFrequency) {
         val now = clockProvider.nowMillis()
         val amountPaise = (amountRupees * 100.0).roundToLong().coerceAtLeast(0L)
@@ -165,6 +171,7 @@ fun SubscriptionsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val colors = OutflowTheme.colors
     var editingSub by remember { mutableStateOf<Subscription?>(null) }
+    var deletingSub by remember { mutableStateOf<Subscription?>(null) }
     var showEditor by remember { mutableStateOf(false) }
 
     Column(
@@ -246,7 +253,8 @@ fun SubscriptionsScreen(
                         onEdit = {
                             editingSub = sub
                             showEditor = true
-                        }
+                        },
+                        onDelete = { deletingSub = sub }
                     )
                 }
             }
@@ -263,6 +271,27 @@ fun SubscriptionsScreen(
             }
         )
     }
+
+    deletingSub?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletingSub = null },
+            title = { Text("Delete subscription?") },
+            text = { Text("Remove \"${target.merchantName}\" from your tracked subscriptions? Your past transactions won't be affected.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.delete(target)
+                    deletingSub = null
+                }) {
+                    Text("Delete", color = colors.expense, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingSub = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -271,7 +300,8 @@ private fun SubscriptionCard(
     privateMode: Boolean,
     onConfirm: () -> Unit,
     onIgnore: () -> Unit,
-    onEdit: () -> Unit
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val colors = OutflowTheme.colors
     val nextDate = remember(sub.nextExpectedPaymentAtEpochMs) {
@@ -317,13 +347,20 @@ private fun SubscriptionCard(
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             if (sub.confirmationStatus != ConfirmationStatus.CONFIRMED) {
                 TextButton(onClick = onConfirm) { Text("Confirm") }
             }
             TextButton(onClick = onEdit) { Text("Edit") }
             if (sub.confirmationStatus != ConfirmationStatus.IGNORED) {
                 TextButton(onClick = onIgnore) { Text("Ignore", color = colors.inkSecondary) }
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            TextButton(onClick = onDelete) {
+                Text("Delete", color = colors.expense)
             }
         }
     }
