@@ -7,13 +7,17 @@ android/local.properties
 .idea/
 .cxx/
 
-# CodeGraph local index
+# Local AI / CodeGraph indexes
 .codegraph/
+
+# iOS / SwiftPM / Xcode build artifacts
+ios/.build/
+ios/build/
+ios/dist/
+ios/*.xcodeproj/
+*.ipa
 
 # OS / Editor
 .DS_Store
 Thumbs.db
 *.log
-
-# Local device capture reference sheets (may contain personal transaction names)
-ios/reference/*.png

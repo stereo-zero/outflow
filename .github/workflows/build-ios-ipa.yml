@@ -1,0 +1,66 @@
+name: Build Outflow iOS IPA
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios-ipa.yml"
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios-ipa.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run OutflowCore unit tests
+        working-directory: ios
+        run: swift test --filter OutflowCoreTests
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project Outflow.xcodeproj \
+            -scheme Outflow \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package Outflow.ipa
+        working-directory: ios
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/Outflow.app dist/Payload/
+          test -f dist/Payload/Outflow.app/Info.plist
+          test -f dist/Payload/Outflow.app/Frameworks/OutflowCore.framework/Info.plist
+          plutil -p dist/Payload/Outflow.app/Info.plist | grep -q "UILaunchScreen"
+          plutil -p dist/Payload/Outflow.app/Info.plist | grep -q "NSFaceIDUsageDescription"
+          plutil -p dist/Payload/Outflow.app/Info.plist | grep -q "AppIcon"
+          cd dist
+          zip -r -y ../Outflow.ipa Payload
+
+      - name: Upload Outflow.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Outflow-ipa
+          path: ios/Outflow.ipa
