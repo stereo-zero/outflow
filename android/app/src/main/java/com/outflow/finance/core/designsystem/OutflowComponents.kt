@@ -72,14 +72,22 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -279,10 +287,48 @@ fun FloatingPillNavBar(
     selectedTab: OutflowTab,
     onSelectTab: (OutflowTab) -> Unit,
     modifier: Modifier = Modifier,
-    selectedPageProgress: Float? = null
+    pageProgressProvider: (() -> Float)? = null,
+    onScrubProgress: ((Float) -> Unit)? = null
 ) {
     val colors = OutflowTheme.colors
     val haptic = LocalHapticFeedback.current
+    val tabCount = OutflowTab.entries.size
+    val selectedIndex = OutflowTab.entries.indexOf(selectedTab).coerceAtLeast(0)
+
+    var barWidthPx by remember { mutableFloatStateOf(0f) }
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubProgress by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+    var dragVelocity by remember { mutableFloatStateOf(0f) }
+    var lastHapticTab by remember { mutableIntStateOf(selectedIndex) }
+
+    // Smooth spring fallback when not driven by live pager provider or finger scrub
+    val springProgress by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(
+            dampingRatio = 0.74f,
+            stiffness = 380f
+        ),
+        label = "pillSpringProgress"
+    )
+
+    // Liquid droplet lift when finger is actively scrubbing across the nav bar
+    val scrubLiftScale by animateFloatAsState(
+        targetValue = if (isScrubbing) 1.09f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.62f,
+            stiffness = 460f
+        ),
+        label = "pillLiftScale"
+    )
+    val smoothVelocityStretch by animateFloatAsState(
+        targetValue = if (isScrubbing) (abs(dragVelocity) * 0.008f).coerceIn(0f, 0.22f) else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.68f,
+            stiffness = 420f
+        ),
+        label = "pillVelocityStretch"
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -294,48 +340,105 @@ fun FloatingPillNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(
-                    elevation = if (colors.isDark) 10.dp else 14.dp,
+                    elevation = if (colors.isDark) 12.dp else 16.dp,
                     shape = RoundedCornerShape(999.dp),
                     ambientColor = Color.Black.copy(alpha = 0.16f),
                     spotColor = Color.Black.copy(alpha = 0.16f)
                 ),
             shape = RoundedCornerShape(999.dp),
-            color = if (colors.isDark) colors.surfaceElevated else Color.White,
-            border = BorderStroke(1.dp, colors.divider)
+            color = if (colors.isDark) colors.surfaceElevated.copy(alpha = 0.96f) else Color.White.copy(alpha = 0.96f),
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (isScrubbing) colors.accentPrimary.copy(alpha = 0.35f) else colors.divider
+            )
         ) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .onSizeChanged { barWidthPx = it.width.toFloat() }
+                    .pointerInput(tabCount) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                if (barWidthPx <= 0f) return@detectHorizontalDragGestures
+                                isScrubbing = true
+                                val tabW = barWidthPx / tabCount
+                                val raw = ((offset.x / tabW) - 0.5f).coerceIn(0f, (tabCount - 1).toFloat())
+                                scrubProgress = raw
+                                dragVelocity = 0f
+                                lastHapticTab = raw.roundToInt().coerceIn(0, tabCount - 1)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onScrubProgress?.invoke(raw)
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                if (barWidthPx <= 0f) return@detectHorizontalDragGestures
+                                val tabW = barWidthPx / tabCount
+                                val deltaProgress = dragAmount / tabW
+                                // Soft iOS rubber-band resistance at left/right edges
+                                val next = scrubProgress + deltaProgress
+                                scrubProgress = when {
+                                    next < 0f -> next * 0.25f
+                                    next > (tabCount - 1).toFloat() ->
+                                        (tabCount - 1).toFloat() + (next - (tabCount - 1).toFloat()) * 0.25f
+                                    else -> next
+                                }.coerceIn(-0.18f, (tabCount - 1).toFloat() + 0.18f)
+                                dragVelocity = dragAmount
+                                val hovered = scrubProgress.roundToInt().coerceIn(0, tabCount - 1)
+                                if (hovered != lastHapticTab) {
+                                    lastHapticTab = hovered
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                onScrubProgress?.invoke(scrubProgress.coerceIn(0f, (tabCount - 1).toFloat()))
+                            },
+                            onDragEnd = {
+                                val targetIdx = scrubProgress.roundToInt().coerceIn(0, tabCount - 1)
+                                isScrubbing = false
+                                dragVelocity = 0f
+                                onSelectTab(OutflowTab.entries[targetIdx])
+                            },
+                            onDragCancel = {
+                                val targetIdx = scrubProgress.roundToInt().coerceIn(0, tabCount - 1)
+                                isScrubbing = false
+                                dragVelocity = 0f
+                                onSelectTab(OutflowTab.entries[targetIdx])
+                            }
+                        )
+                    }
             ) {
-                val tabCount = OutflowTab.entries.size
                 val tabWidth = maxWidth / tabCount
-                val selectedIndex = OutflowTab.entries.indexOf(selectedTab).coerceAtLeast(0)
-                val targetProgress = (selectedPageProgress ?: selectedIndex.toFloat())
-                    .coerceIn(0f, (tabCount - 1).toFloat())
-                val animatedOffset by animateDpAsState(
-                    targetValue = tabWidth * targetProgress,
-                    animationSpec = spring(
-                        dampingRatio = 0.82f,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "pillIndicatorOffset"
-                )
-                // When driven by live pager gesture, track 1:1 with zero lag; otherwise spring smoothly
-                val effectiveOffset = if (selectedPageProgress != null) tabWidth * targetProgress else animatedOffset
-                // Subtle liquid stretch during movement between tabs
-                val frac = abs(targetProgress - targetProgress.toInt())
-                val motionStretch = 1f + (if (frac > 0.5f) 1f - frac else frac) * 0.14f
 
-                // Fluid liquid iOS pill highlight
+                // 120fps GPU-only liquid glass pill — zero recompositions per frame while swiping
                 Box(
                     modifier = Modifier
-                        .offset(x = effectiveOffset)
                         .width(tabWidth)
                         .height(50.dp)
-                        .graphicsLayer { scaleX = motionStretch }
+                        .graphicsLayer {
+                            val tabWidthPx = size.width
+                            val liveProgress = when {
+                                isScrubbing -> scrubProgress
+                                pageProgressProvider != null -> pageProgressProvider()
+                                else -> springProgress
+                            }
+                            translationX = liveProgress * tabWidthPx
+
+                            // Organic liquid droplet stretch & volume-preserving squish
+                            val clamped = liveProgress.coerceIn(0f, (tabCount - 1).toFloat())
+                            val frac = abs(clamped - clamped.toInt())
+                            val travelStretch = (if (frac > 0.5f) 1f - frac else frac) * 0.22f
+                            val totalStretch = travelStretch + smoothVelocityStretch
+                            scaleX = scrubLiftScale + totalStretch
+                            scaleY = scrubLiftScale - (totalStretch * 0.35f)
+                        }
                         .clip(RoundedCornerShape(999.dp))
-                        .background(colors.accentSoft)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    colors.accentSoft,
+                                    colors.accentPrimary.copy(alpha = if (colors.isDark) 0.26f else 0.16f)
+                                )
+                            )
+                        )
                 )
 
                 Row(
@@ -343,18 +446,23 @@ fun FloatingPillNavBar(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutflowTab.entries.forEach { tab ->
-                        val isSelected = tab == selectedTab
+                    val activeVisualIndex = if (isScrubbing) lastHapticTab else selectedIndex
+                    OutflowTab.entries.forEachIndexed { idx, tab ->
+                        val isSelected = idx == activeVisualIndex
                         val tabInteraction = remember { MutableInteractionSource() }
                         val tint by animateColorAsState(
                             targetValue = if (isSelected) colors.accentPrimary else colors.inkMuted,
-                            animationSpec = tween(durationMillis = 180),
+                            animationSpec = tween(durationMillis = 150),
                             label = "tabTint"
                         )
                         val iconScale by animateFloatAsState(
-                            targetValue = if (isSelected) 1.08f else 1f,
+                            targetValue = when {
+                                isSelected && isScrubbing -> 1.16f
+                                isSelected -> 1.08f
+                                else -> 1f
+                            },
                             animationSpec = spring(
-                                dampingRatio = 0.62f,
+                                dampingRatio = 0.58f,
                                 stiffness = Spring.StiffnessMedium
                             ),
                             label = "tabScale"
@@ -374,7 +482,7 @@ fun FloatingPillNavBar(
                                     indication = null,
                                     role = Role.Tab
                                 ) {
-                                    if (!isSelected) {
+                                    if (idx != selectedIndex) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
                                     onSelectTab(tab)

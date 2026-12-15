@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.util.lerp
 import kotlin.math.absoluteValue
+import kotlin.math.roundToInt
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -443,25 +444,25 @@ fun OutflowNavHost(
             }
 
             composable(OutflowRoutes.HOME) {
-                // Gesture-driven fluid HorizontalPager keeps adjacent tabs warm for 1:1 iOS swipe & zero-lag tap glide
+                // Gesture-driven fluid HorizontalPager keeps all adjacent tabs warm.
+                // Page offset is read ONLY inside graphicsLayer (zero recompositions per frame = locked 120fps).
                 HorizontalPager(
                     state = pagerState,
-                    beyondViewportPageCount = 1,
+                    beyondViewportPageCount = 2,
                     userScrollEnabled = !reducedMotion,
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
-                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
-                        .absoluteValue
-                        .coerceIn(0f, 1f)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
                                 if (!reducedMotion) {
-                                    val scale = lerp(1f, 0.965f, pageOffset)
+                                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                        .absoluteValue
+                                        .coerceIn(0f, 1f)
+                                    val scale = lerp(1f, 0.975f, pageOffset)
                                     scaleX = scale
                                     scaleY = scale
-                                    alpha = lerp(1f, 0.78f, pageOffset)
                                 }
                             }
                     ) {
@@ -621,7 +622,18 @@ fun OutflowNavHost(
             if (selectedTab != null) {
                 FloatingPillNavBar(
                     selectedTab = selectedTab,
-                    selectedPageProgress = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+                    pageProgressProvider = {
+                        pagerState.currentPage + pagerState.currentPageOffsetFraction
+                    },
+                    onScrubProgress = { rawProgress ->
+                        // Live-scrub the HorizontalPager 1:1 continuously across all 4 pages (offset always in -0.5..0.5)
+                        val clamped = rawProgress.coerceIn(0f, OutflowTab.entries.lastIndex.toFloat())
+                        val pageIdx = clamped.roundToInt().coerceIn(0, OutflowTab.entries.lastIndex)
+                        val offset = (clamped - pageIdx).coerceIn(-0.5f, 0.5f)
+                        scope.launch {
+                            pagerState.scrollToPage(pageIdx, offset)
+                        }
+                    },
                     onSelectTab = { tab -> navigateToTab(tab) }
                 )
             }
