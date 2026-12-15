@@ -107,9 +107,9 @@ class HomeViewModel @Inject constructor(
             ?: budgets.filter { it.categoryId == null }.maxByOrNull { it.updatedAtEpochMs }
 
         val safeToSpend = overallBudget?.let { budget ->
-            safeToSpendCalculator.calculate(
+            safeToSpendCalculator.calculateForCurrentMonth(
                 monthlyBudgetPaise = budget.limitPaise,
-                eligibleExpensesPaise = monthlyExpense,
+                transactions = transactions,
                 asOfDate = today
             )
         }

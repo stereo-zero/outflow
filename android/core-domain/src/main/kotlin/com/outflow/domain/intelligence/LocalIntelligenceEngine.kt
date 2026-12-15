@@ -256,14 +256,14 @@ class DailyMoneyStoryGenerator(
             ?.key
 
         val todayFmt = IndianRupeeFormatter.formatPaise(todaySpend)
-        val allowanceFmt = IndianRupeeFormatter.formatPaise(safeToSpend.dailyAllowancePaise)
+        val remainingTodayFmt = IndianRupeeFormatter.formatPaise(safeToSpend.remainingTodayPaise)
         val overspentFmt = IndianRupeeFormatter.formatPaise(safeToSpend.overspentPaise)
 
         val headline = when {
             safeToSpend.overspentPaise > 0L -> "Budget exceeded by $overspentFmt"
             todaySpend == 0L -> "Zero spend so far today"
-            todaySpend <= safeToSpend.dailyAllowancePaise -> "On track today ($todayFmt spent)"
-            else -> "Above daily pace ($todayFmt spent)"
+            safeToSpend.overspentTodayPaise == 0L -> "On track today ($todayFmt spent)"
+            else -> "Above daily limit ($todayFmt spent)"
         }
 
         val summary = buildString {
@@ -276,8 +276,10 @@ class DailyMoneyStoryGenerator(
             }
             if (safeToSpend.overspentPaise > 0L) {
                 append("You are over your monthly budget by $overspentFmt with ${safeToSpend.remainingDays} days left.")
+            } else if (safeToSpend.overspentTodayPaise > 0L) {
+                append("You've exceeded today's limit by ${IndianRupeeFormatter.formatPaise(safeToSpend.overspentTodayPaise)}. ₹0 left for today.")
             } else {
-                append("Safe to spend is $allowanceFmt/day for the remaining ${safeToSpend.remainingDays} days.")
+                append("You have $remainingTodayFmt left to spend today (${safeToSpend.remainingDays} days left in month).")
             }
         }
 
@@ -285,7 +287,7 @@ class DailyMoneyStoryGenerator(
             headline = headline,
             summary = summary,
             todaySpendPaise = todaySpend,
-            remainingDailyAllowancePaise = safeToSpend.dailyAllowancePaise,
+            remainingDailyAllowancePaise = safeToSpend.remainingTodayPaise,
             topMerchantToday = topMerchant
         )
     }

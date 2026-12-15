@@ -186,7 +186,11 @@ data class SafeToSpendResult(
     val remainingDays: Int,
     val dailyAllowancePaise: Long,
     val overspentPaise: Long,
-    val utilizationPercent: Int
+    val utilizationPercent: Int,
+    val spentTodayPaise: Long = 0L,
+    val todayBudgetPaise: Long = dailyAllowancePaise,
+    val remainingTodayPaise: Long = dailyAllowancePaise,
+    val overspentTodayPaise: Long = 0L
 )
 
 interface ClockProvider {

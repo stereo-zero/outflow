@@ -138,6 +138,54 @@ class FinancialVectorsAndAnalyticsTest {
         assertTrue(summary.effectiveBalancePaise > 0L)
     }
 
+    @Test
+    fun `spending today deducts 1-to-1 from today's daily limit down to zero`() {
+        val calc = SafeToSpendCalculator()
+        // 10 days left (Dec 22..31), ₹30,000 budget, ₹0 spent before today -> ₹3,000 daily limit
+        val beforeSpend = calc.calculate(
+            monthlyBudgetPaise = 3000000L,
+            eligibleExpensesPaise = 0L,
+            asOfDate = LocalDate.of(2026, 12, 22),
+            spentTodayPaise = 0L
+        )
+        assertEquals(300000L, beforeSpend.todayBudgetPaise)
+        assertEquals(300000L, beforeSpend.remainingTodayPaise)
+        assertEquals(0L, beforeSpend.overspentTodayPaise)
+
+        // Spend ₹1,000 today -> ₹2,000 left today
+        val partialSpend = calc.calculate(
+            monthlyBudgetPaise = 3000000L,
+            eligibleExpensesPaise = 100000L,
+            asOfDate = LocalDate.of(2026, 12, 22),
+            spentTodayPaise = 100000L
+        )
+        assertEquals(300000L, partialSpend.todayBudgetPaise)
+        assertEquals(200000L, partialSpend.remainingTodayPaise)
+        assertEquals(0L, partialSpend.overspentTodayPaise)
+
+        // Spend full ₹3,000 daily limit today -> ₹0 left today (NOT ₹2,700!)
+        val exactLimitSpend = calc.calculate(
+            monthlyBudgetPaise = 3000000L,
+            eligibleExpensesPaise = 300000L,
+            asOfDate = LocalDate.of(2026, 12, 22),
+            spentTodayPaise = 300000L
+        )
+        assertEquals(300000L, exactLimitSpend.todayBudgetPaise)
+        assertEquals(0L, exactLimitSpend.remainingTodayPaise)
+        assertEquals(0L, exactLimitSpend.overspentTodayPaise)
+
+        // Spend ₹3,500 today -> ₹0 left today, ₹500 over today's limit
+        val overDailyLimit = calc.calculate(
+            monthlyBudgetPaise = 3000000L,
+            eligibleExpensesPaise = 350000L,
+            asOfDate = LocalDate.of(2026, 12, 22),
+            spentTodayPaise = 350000L
+        )
+        assertEquals(300000L, overDailyLimit.todayBudgetPaise)
+        assertEquals(0L, overDailyLimit.remainingTodayPaise)
+        assertEquals(50000L, overDailyLimit.overspentTodayPaise)
+    }
+
     private fun tx(
         id: String,
         amountPaise: Long,

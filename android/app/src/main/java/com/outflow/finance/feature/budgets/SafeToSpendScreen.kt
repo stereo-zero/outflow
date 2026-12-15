@@ -47,6 +47,8 @@ fun SafeToSpendScreen(
 ) {
     val colors = OutflowTheme.colors
     val isOverspent = safeToSpend.overspentPaise > 0L
+    val isOverspentToday = safeToSpend.overspentTodayPaise > 0L
+    val spentBeforeTodayPaise = (safeToSpend.eligibleExpensesPaise - safeToSpend.spentTodayPaise).coerceAtLeast(0L)
 
     Column(
         modifier = modifier
@@ -97,14 +99,14 @@ fun SafeToSpendScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Available per day",
+                            text = "Safe to spend today",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.72f)
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = IndianRupeeFormatter.formatPaise(
-                                safeToSpend.dailyAllowancePaise,
+                                safeToSpend.remainingTodayPaise,
                                 masked = privateMode
                             ),
                             style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
@@ -112,7 +114,9 @@ fun SafeToSpendScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = periodLabel,
+                            text = "Today's limit: ${
+                                IndianRupeeFormatter.formatPaise(safeToSpend.todayBudgetPaise, masked = privateMode)
+                            } · $periodLabel",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.68f)
                         )
@@ -122,7 +126,7 @@ fun SafeToSpendScreen(
                         progress = (safeToSpend.utilizationPercent / 100f).coerceIn(0f, 1f),
                         centerLabel = "${safeToSpend.utilizationPercent}%",
                         subLabel = "used",
-                        isOverLimit = isOverspent,
+                        isOverLimit = isOverspent || isOverspentToday,
                         onDark = true
                     )
                 }
@@ -152,6 +156,30 @@ fun SafeToSpendScreen(
                         )
                     }
                 }
+            } else if (isOverspentToday) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(OutflowDimens.CardRadius))
+                        .background(colors.expenseSoft)
+                        .padding(16.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = "Daily limit exceeded",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colors.expense
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "You've spent ${
+                                IndianRupeeFormatter.formatPaise(safeToSpend.overspentTodayPaise, masked = privateMode)
+                            } over today's limit. Safe to spend today is ₹0, and tomorrow's limit will adjust automatically.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.inkPrimary
+                        )
+                    }
+                }
             }
 
             // Breakdown card
@@ -169,22 +197,30 @@ fun SafeToSpendScreen(
                 )
                 HorizontalDivider(color = colors.divider)
                 BreakdownRow(
-                    label = "Spent so far",
-                    value = IndianRupeeFormatter.formatPaise(safeToSpend.eligibleExpensesPaise, masked = privateMode)
-                )
-                HorizontalDivider(color = colors.divider)
-                BreakdownRow(
-                    label = "Remaining budget",
-                    value = IndianRupeeFormatter.formatPaise(
-                        safeToSpend.remainingBudgetPaise.coerceAtLeast(0L),
-                        masked = privateMode
-                    ),
-                    highlightColor = if (isOverspent) colors.expense else colors.income
+                    label = "Spent before today",
+                    value = IndianRupeeFormatter.formatPaise(spentBeforeTodayPaise, masked = privateMode)
                 )
                 HorizontalDivider(color = colors.divider)
                 BreakdownRow(
                     label = "Days left (including today)",
                     value = "${safeToSpend.remainingDays} ${if (safeToSpend.remainingDays == 1) "day" else "days"}"
+                )
+                HorizontalDivider(color = colors.divider)
+                BreakdownRow(
+                    label = "Today's daily limit",
+                    value = IndianRupeeFormatter.formatPaise(safeToSpend.todayBudgetPaise, masked = privateMode)
+                )
+                HorizontalDivider(color = colors.divider)
+                BreakdownRow(
+                    label = "Spent today",
+                    value = IndianRupeeFormatter.formatPaise(safeToSpend.spentTodayPaise, masked = privateMode),
+                    highlightColor = if (isOverspentToday) colors.expense else null
+                )
+                HorizontalDivider(color = colors.divider)
+                BreakdownRow(
+                    label = "Left to spend today",
+                    value = IndianRupeeFormatter.formatPaise(safeToSpend.remainingTodayPaise, masked = privateMode),
+                    highlightColor = if (isOverspent || isOverspentToday) colors.expense else colors.income
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -197,9 +233,9 @@ fun SafeToSpendScreen(
                 ) {
                     Text(
                         text = if (privateMode) {
-                            "Remaining budget ÷ ${safeToSpend.remainingDays} days = Daily allowance"
+                            "Today's limit − Spent today = Left to spend today"
                         } else {
-                            "${IndianRupeeFormatter.formatPaise(safeToSpend.remainingBudgetPaise.coerceAtLeast(0L))} ÷ ${safeToSpend.remainingDays} days = ${IndianRupeeFormatter.formatPaise(safeToSpend.dailyAllowancePaise)} / day"
+                            "${IndianRupeeFormatter.formatPaise(safeToSpend.todayBudgetPaise)} − ${IndianRupeeFormatter.formatPaise(safeToSpend.spentTodayPaise)} = ${IndianRupeeFormatter.formatPaise(safeToSpend.remainingTodayPaise)} left today"
                         },
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.accentDeep

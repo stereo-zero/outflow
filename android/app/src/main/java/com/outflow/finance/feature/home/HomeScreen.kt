@@ -281,20 +281,31 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         if (sts != null) {
+                            val isOverToday = sts.overspentPaise > 0L || sts.overspentTodayPaise > 0L
                             Text(
                                 text = "${
                                     IndianRupeeFormatter.formatPaise(
-                                        sts.dailyAllowancePaise,
+                                        sts.remainingTodayPaise,
                                         masked = state.privateMode
                                     )
-                                } / day",
+                                } left today",
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = if (sts.overspentPaise > 0L) colors.expense else colors.accentPrimary
+                                color = if (isOverToday) colors.expense else colors.accentPrimary
                             )
                             Text(
-                                text = "${sts.remainingDays} days left this month",
+                                text = when {
+                                    sts.overspentPaise > 0L -> "Over monthly budget by ${
+                                        IndianRupeeFormatter.formatPaise(sts.overspentPaise, masked = state.privateMode)
+                                    }"
+                                    sts.overspentTodayPaise > 0L -> "Over today's limit by ${
+                                        IndianRupeeFormatter.formatPaise(sts.overspentTodayPaise, masked = state.privateMode)
+                                    }"
+                                    else -> "Daily limit: ${
+                                        IndianRupeeFormatter.formatPaise(sts.todayBudgetPaise, masked = state.privateMode)
+                                    } · ${sts.remainingDays} days left"
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = colors.inkSecondary
+                                color = if (isOverToday) colors.expense else colors.inkSecondary
                             )
                         } else {
                             Text(
