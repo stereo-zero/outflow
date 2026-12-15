@@ -20,32 +20,54 @@
 
 ## Overview
 
-Outflow is a 100% offline, local-first personal finance app built for Indian Rupee (`INR`) workflows. Know where your money goes with exact integer-paise accounting, encrypted local storage, opt-in Indian bank SMS and UPI notification parsing, Safe to Spend daily budgeting, and on-device financial intelligence — without accounts, cloud sync, or network access.
+Outflow is a 100% offline, local-first personal finance app built for Indian Rupee (`INR`) workflows. Know where your money goes with exact integer-paise accounting, encrypted local storage, opt-in Indian bank SMS and UPI notification parsing, Safe to Spend daily budgeting, and on-device financial intelligence — without accounts, cloud sync, or network access. Full Manual Mode works with zero tracking permissions granted.
 
 ## Features
 
-- **Exact integer-paise math**: stores and computes all money as `Long` paise (`1 INR = 100 paise`) with Indian number grouping — never `Float` or `Double`
-- **Opt-in SMS & UPI parsing**: parses Indian bank SMS and UPI notifications on-device to capture transactions automatically
-- **Deterministic deduplication**: 3-outcome deduplication with transfer and refund linking that preserves manual user edits
-- **Safe to Spend budgeting**: daily floor-math budgeting, category budgets, recurring subscriptions, goals, and local insights
-- **Encrypted local database**: 13 Room entities protected by SQLCipher 4.9.0 (16KB page-aligned) and AndroidKeyStore AES-GCM
-- **Private Mode & theming**: Light mode, Dark mode, runtime accent color, and one-tap balance masking (`₹ ••••••`)
-- **Portable exports & backups**: CSV, PDF, and encrypted backup/restore backed by cross-platform JSON schemas
-- **Cross-platform foundation**: pure-Kotlin `:core-domain` engine and `shared/` specs designed for 1:1 parity with a future native SwiftUI iOS client
+- **Exact integer-paise math**: stores and computes all money as `Long` paise (`1 INR = 100 paise`) with 3-2-2 Indian number grouping — never `Float` or `Double`
+- **Opt-in SMS & UPI parsing**: parses Indian bank SMS (real-time and resumable historical import) and UPI notifications on-device, automatically rejecting OTPs, promos, balance-only alerts, collect requests, and failed payments
+- **Deterministic deduplication**: 3-outcome deduplication (`ConfidentDuplicate`, `UncertainDuplicate`, `Independent`) with own-account transfer detection, refund/reversal netting, and a Review Queue that preserves manual edits
+- **Safe to Spend budgeting**: leap-year-safe daily floor-math allowance, overall and per-category budgets, threshold alerts (50/75/90/100%/overspent), and savings goals
+- **On-device intelligence**: money leak detection, future balance estimation, recurring subscription clustering, daily money story, and deterministic local Q&A — zero cloud or external AI APIs
+- **Encrypted local storage**: 13 Room entities encrypted with SQLCipher 4.9.0 (16KB page-aligned for Android 15+) and hardware-backed AndroidKeyStore AES-GCM key wrapping
+- **Privacy & theming**: Light mode, Dark mode, runtime accent color, Private Mode (`₹ ••••••` masking), App Lock (PBKDF2 PIN + Biometrics), and `FLAG_SECURE` screenshot protection
+- **Portable exports & backups**: CSV, PDF, and password-encrypted backups (`PBKDF2WithHmacSHA256` + `AES/GCM/NoPadding`) designed for lossless offline migration to the future iOS client
+
+## Supported banks & UPI apps
+
+Backed by anonymized synthetic test fixtures in `shared/test-fixtures/`:
+
+- **Bank SMS**: SBI, HDFC Bank, ICICI Bank, Axis Bank, Federal Bank, Canara Bank, Kotak Mahindra Bank
+- **UPI notifications** (strict package allowlist): Google Pay (`com.google.android.apps.nbu.paisa.user`), PhonePe (`com.phonepe.app`), Paytm (`net.one97.paytm`), BHIM (`in.org.npci.upiapp`)
+
+Notifications from all other packages, ongoing notifications, and group summaries are dropped immediately.
 
 ## How it works
 
-1. Opt-in listeners (`SmsBroadcastReceiver`, `PaymentNotificationListenerService`) receive incoming bank SMS and UPI alerts locally
-2. Pure-Kotlin `:core-domain` parsers extract amount (`Long` paise), merchant, account, and direction while rejecting OTPs and noise
-3. Deterministic deduplication merges duplicate alerts, links transfers and refunds, and preserves user corrections
-4. Structured transactions are written to the SQLCipher-encrypted Room database; raw message text is discarded immediately
-5. Safe to Spend, budgets, analytics, and local insights compute entirely on-device
+1. Opt-in listeners (`SmsBroadcastReceiver`, `PaymentNotificationListenerService`, `HistoricalSmsImportWorker`) receive incoming bank SMS and allowlisted UPI alerts locally
+2. Pure-Kotlin `:core-domain` parsers reject non-transactional messages, separate `Avl Bal` from transaction amounts, and extract `Long` paise, merchant, account, and UTR/RRN
+3. `MerchantNormalizer` and `CategoryClassifier` normalize merchant names and classify via user rules, exact maps, and keywords
+4. `DeterministicDeduplicator` and `TransferRefundDetector` merge cross-source duplicates, link internal transfers and refunds, and route uncertain matches to the Review Queue
+5. Structured records are written to the SQLCipher-encrypted Room database via unique `sourceEventFingerprint` hashes; raw message text is discarded immediately
 
 ## Data & security
 
-- Zero `INTERNET` permission — no cloud servers, Firebase, Supabase, analytics, ads, or mandatory accounts
-- All data stays on-device inside a SQLCipher 4.9.0 encrypted Room database with keys protected by AndroidKeyStore AES-GCM
-- Raw SMS bodies, unrelated notifications, OTPs, PINs, and banking credentials are never stored or logged
+- **Zero network access**: no `INTERNET` permission in `AndroidManifest.xml`, no Firebase, Supabase, telemetry, ads, or accounts
+- **Encrypted at rest**: full-database AES-256 via SQLCipher 4.9.0, passphrase wrapped with AndroidKeyStore `AES/GCM/NoPadding` in `noBackupFilesDir`, and Android Auto Backup / device transfer disabled (`allowBackup="false"`)
+- **Zero raw message retention**: raw SMS bodies, unrelated notifications, OTPs, MPINs, card numbers, CVVs, and plaintext App Lock PINs are never persisted or logged
+- **Private notifications**: all alert channels use `VISIBILITY_PRIVATE` so financial amounts never leak on the lock screen
+
+## Permissions
+
+All permissions are optional and requested progressively. Outflow runs in Full Manual Mode if every tracking permission is declined.
+
+| Permission | Purpose | Required |
+|---|---|---|
+| `RECEIVE_SMS` | Real-time Indian bank transaction SMS parsing | Optional (off by default) |
+| `READ_SMS` | User-triggered resumable Historical SMS Import | Optional (off by default) |
+| `BIND_NOTIFICATION_LISTENER_SERVICE` | Read alerts exclusively from allowlisted UPI apps | Optional (off by default) |
+| `POST_NOTIFICATIONS` | Budget threshold alerts and optional Daily Money Story | Optional |
+| `USE_BIOMETRIC` | Fingerprint / Face Unlock via `BiometricPrompt` | Optional |
 
 ## Requirements
 
@@ -80,7 +102,13 @@ adb shell monkey -p com.outflow.finance.debug -c android.intent.category.LAUNCHE
 | Platform | Status |
 |---|---|
 | Android 10+ (API 29–35) | Supported (Kotlin / Jetpack Compose) |
-| iOS | Planned (`ios/` — see [iOS Roadmap](docs/ios-roadmap.md)) |
+| iOS | Planned (`ios/` — native Swift / SwiftUI, see [iOS Roadmap](docs/ios-roadmap.md)) |
+
+## Known limitations
+
+- **Untested & non-English SMS**: banks outside the 7 tested templates fall back to generic regexes or the Review Queue; v1 patterns target English Indian bank SMS
+- **OEM battery savers**: aggressive OEM power managers (MIUI, ColorOS, FunTouchOS) can suspend `NotificationListenerService` unless Outflow is exempted from battery optimization
+- **Google Play SMS policy**: direct/sideload builds include `RECEIVE_SMS` and `READ_SMS`; a Play Store distribution flavor should strip SMS permissions and rely on UPI notifications, CSV import, and Manual Mode
 
 ## Repository structure
 
