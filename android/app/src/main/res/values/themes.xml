@@ -1,7 +1,7 @@
 <resources>
     <style name="Theme.Outflow" parent="android:Theme.Material.Light.NoActionBar" />
     <style name="Theme.Outflow.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#0E0D14</item>
+        <item name="windowSplashScreenBackground">#090B10</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_outflow_splash</item>
         <item name="postSplashScreenTheme">@style/Theme.Outflow</item>
     </style>
