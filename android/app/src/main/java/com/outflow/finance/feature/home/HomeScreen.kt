@@ -53,6 +53,8 @@ import com.outflow.finance.core.designsystem.OutflowDimens
 import com.outflow.finance.core.designsystem.OutflowLogoMark
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.TransactionRowItem
+import com.outflow.finance.core.designsystem.plasmaHeroCardMotion
+import com.outflow.finance.core.designsystem.plasmaStaggeredLayer
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -171,7 +173,7 @@ fun HomeScreen(
         // Dynamic greeting
         item(key = "greeting") {
             val nameSuffix = if (state.userName.isNotBlank()) ", ${state.userName}" else ""
-            Column {
+            Column(modifier = Modifier.plasmaStaggeredLayer(0.55f)) {
                 Text(
                     text = "${state.greeting}$nameSuffix",
                     style = MaterialTheme.typography.headlineMedium,
@@ -201,7 +203,8 @@ fun HomeScreen(
                 },
                 privateMode = state.privateMode,
                 onTogglePrivateMode = viewModel::togglePrivateMode,
-                onClick = onOpenAccounts
+                onClick = onOpenAccounts,
+                modifier = Modifier.plasmaHeroCardMotion()
             )
         }
 
@@ -217,13 +220,17 @@ fun HomeScreen(
                     masked = state.privateMode
                 ),
                 onIncomeClick = onOpenTransactions,
-                onExpenseClick = onOpenAnalytics
+                onExpenseClick = onOpenAnalytics,
+                modifier = Modifier.plasmaStaggeredLayer(0.95f)
             )
         }
 
         // Monthly Spending Bar Chart Card
         item(key = "spending_chart") {
-            OutflowCard(onClick = onOpenAnalytics) {
+            OutflowCard(
+                onClick = onOpenAnalytics,
+                modifier = Modifier.plasmaStaggeredLayer(1.30f)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -267,7 +274,10 @@ fun HomeScreen(
         // Safe to Spend Card
         item(key = "safe_to_spend") {
             val sts = state.safeToSpend
-            OutflowCard(onClick = onOpenSafeToSpend) {
+            OutflowCard(
+                onClick = onOpenSafeToSpend,
+                modifier = Modifier.plasmaStaggeredLayer(1.60f)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

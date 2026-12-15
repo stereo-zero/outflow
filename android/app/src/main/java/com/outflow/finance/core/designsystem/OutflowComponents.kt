@@ -304,10 +304,7 @@ fun FloatingPillNavBar(
     // Smooth spring fallback when not driven by live pager provider or finger scrub
     val springProgress by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.74f,
-            stiffness = 380f
-        ),
+        animationSpec = OutflowMotionSpecs.segmentSpring,
         label = "pillSpringProgress"
     )
 
@@ -813,34 +810,76 @@ fun SegmentedPeriodSelector(
     modifier: Modifier = Modifier
 ) {
     val colors = OutflowTheme.colors
-    Row(
+    val haptic = LocalHapticFeedback.current
+    if (options.isEmpty()) return
+
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.coerceIn(0, options.lastIndex).toFloat(),
+        animationSpec = OutflowMotionSpecs.segmentSpring,
+        label = "segmentedPillOffset"
+    )
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(999.dp))
             .background(colors.backgroundSecondary)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(4.dp)
     ) {
-        options.forEachIndexed { index, label ->
-            val isSelected = index == selectedIndex
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 40.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (isSelected) colors.surface else Color.Transparent)
-                    .semantics { selected = isSelected }
-                    .clickable(role = Role.Tab) { onSelect(index) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                    ),
-                    color = if (isSelected) colors.inkPrimary else colors.inkSecondary
+        val segmentWidth = maxWidth / options.size
+
+        // Plasma-style elevated white sliding capsule
+        Surface(
+            modifier = Modifier
+                .width(segmentWidth)
+                .height(40.dp)
+                .graphicsLayer {
+                    translationX = animatedIndex * size.width
+                },
+            shape = RoundedCornerShape(999.dp),
+            color = colors.surface,
+            shadowElevation = if (colors.isDark) 0.dp else 3.dp
+        ) {}
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            options.forEachIndexed { index, label ->
+                val isSelected = index == selectedIndex
+                val interaction = remember { MutableInteractionSource() }
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) colors.inkPrimary else colors.inkSecondary,
+                    animationSpec = tween(180),
+                    label = "segmentTextColor"
                 )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 40.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .semantics { selected = isSelected }
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Tab
+                        ) {
+                            if (!isSelected) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onSelect(index)
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                        ),
+                        color = textColor
+                    )
+                }
             }
         }
     }

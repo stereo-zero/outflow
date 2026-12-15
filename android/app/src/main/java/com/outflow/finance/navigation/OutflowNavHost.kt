@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,9 @@ import com.outflow.domain.model.TransactionDirection
 import com.outflow.domain.model.TransactionStatus
 import com.outflow.finance.core.database.DatabaseSeeder
 import com.outflow.finance.core.designsystem.FloatingPillNavBar
+import com.outflow.finance.core.designsystem.LocalReducedMotion
+import com.outflow.finance.core.designsystem.LocalTabPageOffset
+import com.outflow.finance.core.designsystem.OutflowMotionSpecs
 import com.outflow.finance.core.designsystem.OutflowTab
 import com.outflow.finance.core.preferences.UserPreferences
 import com.outflow.finance.core.preferences.UserPreferencesRepository
@@ -309,9 +313,7 @@ fun OutflowNavHost(
     val iosModalScaleSpring = remember {
         spring<Float>(dampingRatio = 0.86f, stiffness = 320f)
     }
-    val iosTabSpring = remember {
-        spring<Float>(dampingRatio = 0.90f, stiffness = 360f)
-    }
+    val iosTabSpring = remember { OutflowMotionSpecs.tabSpring }
 
     fun navigateToTab(tab: OutflowTab, categoryFilterId: String? = null) {
         if (tab == OutflowTab.TRANSACTIONS) {
@@ -444,52 +446,47 @@ fun OutflowNavHost(
             }
 
             composable(OutflowRoutes.HOME) {
-                // Gesture-driven fluid HorizontalPager keeps all adjacent tabs warm.
-                // Page offset is read ONLY inside graphicsLayer (zero recompositions per frame = locked 120fps).
-                HorizontalPager(
-                    state = pagerState,
-                    beyondViewportPageCount = 2,
-                    userScrollEnabled = !reducedMotion,
-                    modifier = Modifier.fillMaxSize()
-                ) { page ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                if (!reducedMotion) {
-                                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
-                                        .absoluteValue
-                                        .coerceIn(0f, 1f)
-                                    val scale = lerp(1f, 0.975f, pageOffset)
-                                    scaleX = scale
-                                    scaleY = scale
-                                }
+                // Multi-plane Plasma-style HorizontalPager:
+                // Each tab receives a zero-recomposition LocalTabPageOffset lambda so its hero card
+                // sweeps in 3D while lower sections follow with staggered parallax, over a morphing top aura.
+                Box(modifier = Modifier.fillMaxSize()) {
+                    HorizontalPager(
+                        state = pagerState,
+                        beyondViewportPageCount = 2,
+                        userScrollEnabled = !reducedMotion,
+                        modifier = Modifier.fillMaxSize()
+                    ) { page ->
+                        CompositionLocalProvider(
+                            LocalReducedMotion provides reducedMotion,
+                            LocalTabPageOffset provides {
+                                (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
                             }
-                    ) {
-                        when (OutflowTab.entries[page]) {
-                            OutflowTab.HOME -> HomeScreen(
-                                onAddExpense = { navController.navigate(OutflowRoutes.addExpense()) },
-                                onOpenAnalytics = { navigateToTab(OutflowTab.ANALYTICS) },
-                                onOpenSafeToSpend = { navController.navigate(OutflowRoutes.SAFE_TO_SPEND) },
-                                onOpenTransactions = { navigateToTab(OutflowTab.TRANSACTIONS) },
-                                onOpenTransactionDetail = { id -> navController.navigate(OutflowRoutes.paymentDetail(id)) },
-                                onOpenAccounts = { navController.navigate(OutflowRoutes.ACCOUNTS) },
-                                onOpenInsights = { navController.navigate(OutflowRoutes.INSIGHTS) },
-                                onOpenSettings = { navController.navigate(OutflowRoutes.SETTINGS) }
-                            )
-                            OutflowTab.TRANSACTIONS -> TransactionsScreen(
-                                onAddExpense = { navController.navigate(OutflowRoutes.addExpense()) },
-                                onOpenTransactionDetail = { id -> navController.navigate(OutflowRoutes.paymentDetail(id)) },
-                                initialCategoryId = transactionsFilterCategoryId
-                            )
-                            OutflowTab.ANALYTICS -> AnalyticsScreen(
-                                onOpenCategoryTransactions = { catId ->
-                                    navigateToTab(OutflowTab.TRANSACTIONS, categoryFilterId = catId)
-                                }
-                            )
-                            OutflowTab.BUDGETS -> BudgetsScreen(
-                                onOpenSafeToSpend = { navController.navigate(OutflowRoutes.SAFE_TO_SPEND) }
-                            )
+                        ) {
+                            when (OutflowTab.entries[page]) {
+                                OutflowTab.HOME -> HomeScreen(
+                                    onAddExpense = { navController.navigate(OutflowRoutes.addExpense()) },
+                                    onOpenAnalytics = { navigateToTab(OutflowTab.ANALYTICS) },
+                                    onOpenSafeToSpend = { navController.navigate(OutflowRoutes.SAFE_TO_SPEND) },
+                                    onOpenTransactions = { navigateToTab(OutflowTab.TRANSACTIONS) },
+                                    onOpenTransactionDetail = { id -> navController.navigate(OutflowRoutes.paymentDetail(id)) },
+                                    onOpenAccounts = { navController.navigate(OutflowRoutes.ACCOUNTS) },
+                                    onOpenInsights = { navController.navigate(OutflowRoutes.INSIGHTS) },
+                                    onOpenSettings = { navController.navigate(OutflowRoutes.SETTINGS) }
+                                )
+                                OutflowTab.TRANSACTIONS -> TransactionsScreen(
+                                    onAddExpense = { navController.navigate(OutflowRoutes.addExpense()) },
+                                    onOpenTransactionDetail = { id -> navController.navigate(OutflowRoutes.paymentDetail(id)) },
+                                    initialCategoryId = transactionsFilterCategoryId
+                                )
+                                OutflowTab.ANALYTICS -> AnalyticsScreen(
+                                    onOpenCategoryTransactions = { catId ->
+                                        navigateToTab(OutflowTab.TRANSACTIONS, categoryFilterId = catId)
+                                    }
+                                )
+                                OutflowTab.BUDGETS -> BudgetsScreen(
+                                    onOpenSafeToSpend = { navController.navigate(OutflowRoutes.SAFE_TO_SPEND) }
+                                )
+                            }
                         }
                     }
                 }

@@ -1,5 +1,14 @@
 package com.outflow.finance.feature.analytics
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,14 +49,18 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.outflow.domain.formatting.IndianRupeeFormatter
 import com.outflow.finance.core.designsystem.CategoryDonutChart
+import com.outflow.finance.core.designsystem.LocalReducedMotion
 import com.outflow.finance.core.designsystem.OutflowCard
 import com.outflow.finance.core.designsystem.OutflowDimens
+import com.outflow.finance.core.designsystem.OutflowMotionSpecs
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
 import com.outflow.finance.core.designsystem.SegmentedPeriodSelector
 import com.outflow.finance.core.designsystem.SpendingHeatmapCalendar
 import com.outflow.finance.core.designsystem.SpendingTrendChart
 import com.outflow.finance.core.designsystem.parseHexColor
+import com.outflow.finance.core.designsystem.plasmaHeroCardMotion
+import com.outflow.finance.core.designsystem.plasmaStaggeredLayer
 import kotlin.math.roundToInt
 
 @Composable
@@ -127,7 +140,30 @@ fun AnalyticsScreen(
 
             // Category Donut + Legend Card
             item(key = "donut") {
-                OutflowCard {
+                val reducedMotion = LocalReducedMotion.current
+                AnimatedContent(
+                    targetState = state.period to state.periodOffset,
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            fadeIn(tween(150)) togetherWith fadeOut(tween(150))
+                        } else {
+                            val dir = when {
+                                targetState.first.ordinal != initialState.first.ordinal ->
+                                    if (targetState.first.ordinal > initialState.first.ordinal) 1 else -1
+                                else ->
+                                    if (targetState.second >= initialState.second) 1 else -1
+                            }
+                            (slideInHorizontally(OutflowMotionSpecs.contentSlideSpring) { (it * 0.28f * dir).toInt() } +
+                                scaleIn(OutflowMotionSpecs.tabSpring, initialScale = 0.93f) +
+                                fadeIn(tween(240))) togetherWith
+                                (slideOutHorizontally(OutflowMotionSpecs.contentSlideSpring) { -(it * 0.22f * dir).toInt() } +
+                                    scaleOut(OutflowMotionSpecs.tabSpring, targetScale = 0.93f) +
+                                    fadeOut(tween(180)))
+                        }
+                    },
+                    label = "analyticsPeriodCardSweep"
+                ) { _ ->
+                    OutflowCard(modifier = Modifier.plasmaHeroCardMotion()) {
                     Text(
                         text = "Spending by category",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -198,6 +234,7 @@ fun AnalyticsScreen(
                         }
                     }
                 }
+                }
             }
 
             // Dynamic Warm Insight Card
@@ -205,6 +242,7 @@ fun AnalyticsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .plasmaStaggeredLayer(1.05f)
                         .clip(RoundedCornerShape(OutflowDimens.CardRadius))
                         .background(colors.accentSoft)
                         .padding(18.dp)
@@ -246,7 +284,7 @@ fun AnalyticsScreen(
 
             // Spending Trend Area Chart
             item(key = "trend") {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaStaggeredLayer(1.35f)) {
                     Text(
                         text = "Spending trend",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -263,7 +301,7 @@ fun AnalyticsScreen(
 
             // Spending Heatmap Calendar
             item(key = "heatmap") {
-                OutflowCard {
+                OutflowCard(modifier = Modifier.plasmaStaggeredLayer(1.65f)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

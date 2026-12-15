@@ -64,6 +64,8 @@ import com.outflow.finance.core.designsystem.OutflowPrimaryButton
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
 import com.outflow.finance.core.designsystem.parseHexColor
+import com.outflow.finance.core.designsystem.plasmaHeroCardMotion
+import com.outflow.finance.core.designsystem.plasmaStaggeredLayer
 
 private data class BudgetSheetTarget(
     val isOverall: Boolean,
@@ -137,6 +139,7 @@ fun BudgetsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .plasmaHeroCardMotion()
                         .clip(RoundedCornerShape(OutflowDimens.BalanceCardRadius))
                         .background(
                             Brush.linearGradient(listOf(colors.balanceCardStart, colors.balanceCardEnd))
@@ -260,7 +263,9 @@ fun BudgetsScreen(
             // By category header
             item(key = "cat_header") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .plasmaStaggeredLayer(0.95f),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -293,18 +298,20 @@ fun BudgetsScreen(
                 }
             } else {
                 items(state.categoryBudgets, key = { it.budget.id }) { item ->
-                    CategoryBudgetCard(
-                        item = item,
-                        privateMode = state.privateMode,
-                        onClick = {
-                            sheetTarget = BudgetSheetTarget(
-                                isOverall = false,
-                                categoryId = item.category.id,
-                                existingBudgetId = item.budget.id,
-                                initialLimitPaise = item.budget.limitPaise
-                            )
-                        }
-                    )
+                    Box(modifier = Modifier.plasmaStaggeredLayer(1.30f)) {
+                        CategoryBudgetCard(
+                            item = item,
+                            privateMode = state.privateMode,
+                            onClick = {
+                                sheetTarget = BudgetSheetTarget(
+                                    isOverall = false,
+                                    categoryId = item.category.id,
+                                    existingBudgetId = item.budget.id,
+                                    initialLimitPaise = item.budget.limitPaise
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }

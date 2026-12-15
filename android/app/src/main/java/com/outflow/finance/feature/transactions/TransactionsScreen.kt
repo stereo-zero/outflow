@@ -64,6 +64,8 @@ import com.outflow.finance.core.designsystem.OutflowDimens
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
 import com.outflow.finance.core.designsystem.TransactionRowItem
+import com.outflow.finance.core.designsystem.plasmaHeroCardMotion
+import com.outflow.finance.core.designsystem.plasmaStaggeredLayer
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -183,12 +185,14 @@ fun TransactionsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = OutflowDimens.ScreenHorizontal)
+                    .plasmaHeroCardMotion()
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
             // Category filter chips
             LazyRow(
+                modifier = Modifier.plasmaStaggeredLayer(0.95f),
                 contentPadding = PaddingValues(horizontal = OutflowDimens.ScreenHorizontal),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -233,7 +237,8 @@ fun TransactionsScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .plasmaStaggeredLayer(1.40f),
                 contentPadding = PaddingValues(
                     start = OutflowDimens.ScreenHorizontal,
                     end = OutflowDimens.ScreenHorizontal,
