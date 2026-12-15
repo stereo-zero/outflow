@@ -153,9 +153,10 @@ fun Modifier.plasmaScreenReveal(
 }
 
 /**
- * Plasma-style per-digit rolling odometer with velocity vertical motion blur and feathered reel mask.
- * Immediately spins every digit column upward on frame 1 when Total Balance is unhidden (or updated),
- * locking digits left-to-right with staggered deceleration — matching Plasma's balance count-up.
+ * Plasma-style per-digit rolling odometer with real GPU vertical motion blur and feathered reel mask.
+ * - On HIDE (false -> true): smoothly blurs & glides into masked bullets (`₹ ••••••`).
+ * - On UNHIDE (true -> false) or balance update: immediately spins every digit column upward from
+ *   frame 1 with vertical motion blur, locking digits left-to-right with staggered deceleration.
  */
 @Composable
 fun PlasmaRollingBalanceText(
@@ -182,41 +183,70 @@ fun PlasmaRollingBalanceText(
         return
     }
 
-    // Keep state hoisted ABOVE privateMode branch so hiding pre-arms progress = 0f for frame-1 unhide roll!
     var wasPrivate by remember { mutableStateOf(privateMode) }
     var lastAmountPaise by remember { mutableLongStateOf(amountPaise) }
-    val progress = remember { Animatable(if (privateMode) 0f else 1f) }
+    val revealProgress = remember { Animatable(if (privateMode) 0f else 1f) }
+    val maskProgress = remember { Animatable(if (privateMode) 1f else 0f) }
 
     LaunchedEffect(privateMode, amountPaise) {
         if (privateMode) {
             wasPrivate = true
-            progress.snapTo(0f)
-        } else if (wasPrivate || lastAmountPaise != amountPaise) {
-            wasPrivate = false
-            lastAmountPaise = amountPaise
-            progress.snapTo(0f)
-            progress.animateTo(
+            revealProgress.snapTo(0f)
+            maskProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = 1350,
-                    easing = LinearEasing
-                )
+                animationSpec = tween(durationMillis = 280, easing = androidx.compose.animation.core.FastOutSlowInEasing)
             )
+        } else {
+            maskProgress.snapTo(0f)
+            if (wasPrivate || lastAmountPaise != amountPaise) {
+                wasPrivate = false
+                lastAmountPaise = amountPaise
+                revealProgress.snapTo(0f)
+                revealProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = 1400,
+                        easing = LinearEasing
+                    )
+                )
+            }
         }
     }
 
     if (privateMode) {
-        Text(
-            text = IndianRupeeFormatter.MASKED_DISPLAY,
-            style = tabularStyle,
-            color = color,
-            maxLines = 1,
+        val mp = maskProgress.value
+        val hideBlur = ((1f - mp) * 8f).coerceAtLeast(0f)
+        val hideBlurMod = if (hideBlur > 0.3f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Modifier.blur(
+                radiusX = (hideBlur * 0.35f).coerceAtLeast(0.6f).dp,
+                radiusY = hideBlur.dp,
+                edgeTreatment = BlurredEdgeTreatment.Unbounded
+            )
+        } else {
+            Modifier
+        }
+        Box(
             modifier = modifier
-        )
+                .then(hideBlurMod)
+                .graphicsLayer {
+                    val s = lerp(0.92f, 1f, mp)
+                    scaleX = s
+                    scaleY = s
+                    alpha = lerp(0.35f, 1f, mp)
+                    translationY = (1f - mp) * 10.dp.toPx()
+                }
+        ) {
+            Text(
+                text = IndianRupeeFormatter.MASKED_DISPLAY,
+                style = tabularStyle,
+                color = color,
+                maxLines = 1
+            )
+        }
         return
     }
 
-    val p = progress.value
+    val p = revealProgress.value
     if (p >= 0.999f) {
         Text(
             text = targetFormatted,
@@ -228,10 +258,19 @@ fun PlasmaRollingBalanceText(
     } else {
         val totalDigits = targetFormatted.count { it.isDigit() }.coerceAtLeast(1)
         var digitIdx = 0
+        // Subtle bloom scale as the balance unlocks and settles
+        val bloomScale = if (p < 0.15f) {
+            lerp(0.95f, 1.02f, p / 0.15f)
+        } else {
+            lerp(1.02f, 1f, ((p - 0.15f) / 0.85f).coerceIn(0f, 1f))
+        }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = modifier
+            modifier = modifier.graphicsLayer {
+                scaleX = bloomScale
+                scaleY = bloomScale
+            }
         ) {
             targetFormatted.forEach { ch ->
                 if (!ch.isDigit()) {
@@ -244,36 +283,37 @@ fun PlasmaRollingBalanceText(
                 } else {
                     val idx = digitIdx++
                     val targetDigit = ch - '0'
-                    // Stagger lock-in left-to-right: leftmost digit settles at p=0.58, rightmost at p=1.0
-                    val settleAt = (0.58f + (idx.toFloat() / totalDigits.toFloat()) * 0.42f).coerceIn(0.58f, 1.0f)
+                    // Stagger lock-in left-to-right: leftmost settles at p=0.55, rightmost at p=1.0
+                    val settleAt = (0.55f + (idx.toFloat() / totalDigits.toFloat()) * 0.45f).coerceIn(0.55f, 1.0f)
                     val localT = (p / settleAt).coerceIn(0f, 1f)
-                    // Smooth cubic ease-out: fast energetic blur at start, graceful slot-by-slot settle at end
+                    // Smooth cubic ease-out: fast energetic spin at start, crisp deceleration into slot
                     val inv = 1f - localT
                     val eased = 1f - (inv * inv * inv)
-                    // Instantaneous derivative of 1-(1-t)^3 is 3*(1-t)^2
                     val velocity = 3f * inv * inv
 
-                    // Each digit spins progressively more revolutions (left: ~1.5 turns, right: ~4-6 turns)
+                    // Leftmost spins ~1.5 turns, rightmost spins ~5-7 turns
                     val extraCycles = 1 + idx
                     val totalSteps = (extraCycles * 10 + targetDigit).toFloat()
                     val currentStep = totalSteps * eased
 
                     val baseDigit = (floor(currentStep).toInt() % 10 + 10) % 10
+                    val prevDigit = (baseDigit + 9) % 10
                     val nextDigit = (baseDigit + 1) % 10
                     val frac = (currentStep - floor(currentStep)).coerceIn(0f, 1f)
 
-                    // Pronounced Plasma vertical motion blur while spinning fast, crystal sharp as it locks
+                    // Real GPU vertical blur (both radiusX > 0 and radiusY > 0 required by Compose Blur.kt!)
                     val angularSpeed = velocity * (totalSteps / 10f)
                     val blurDp = when {
-                        localT >= 0.96f -> 0f
-                        angularSpeed > 4.5f -> 6.5f
-                        angularSpeed > 2.5f -> 4.5f
-                        angularSpeed > 1.2f -> 2.6f
-                        angularSpeed > 0.45f -> 1.1f
+                        localT >= 0.95f -> 0f
+                        angularSpeed > 4.0f -> 8.0f
+                        angularSpeed > 2.2f -> 5.5f
+                        angularSpeed > 1.0f -> 3.2f
+                        angularSpeed > 0.35f -> 1.4f
                         else -> 0f
                     }
 
                     OdometerDigitSlot(
+                        prevDigit = prevDigit,
                         currentDigit = baseDigit,
                         nextDigit = nextDigit,
                         fraction = frac,
@@ -289,6 +329,7 @@ fun PlasmaRollingBalanceText(
 
 @Composable
 private fun OdometerDigitSlot(
+    prevDigit: Int,
     currentDigit: Int,
     nextDigit: Int,
     fraction: Float,
@@ -296,9 +337,10 @@ private fun OdometerDigitSlot(
     style: TextStyle,
     color: Color
 ) {
-    val blurModifier = if (blurDp > 0.1f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    // IMPORTANT: Compose Modifier.blur requires BOTH radiusX > 0.dp AND radiusY > 0.dp!
+    val blurModifier = if (blurDp > 0.2f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Modifier.blur(
-            radiusX = 0.dp,
+            radiusX = (blurDp * 0.16f).coerceAtLeast(0.6f).dp,
             radiusY = blurDp.dp,
             edgeTreatment = BlurredEdgeTreatment.Unbounded
         )
@@ -313,12 +355,12 @@ private fun OdometerDigitSlot(
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                // Soft vertical feather mask at top & bottom of the reel slot
+                // Soft vertical feather mask at top & bottom of the odometer slot
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.18f to Color.Black,
-                        0.82f to Color.Black,
+                        0.16f to Color.Black,
+                        0.84f to Color.Black,
                         1.0f to Color.Transparent
                     ),
                     blendMode = BlendMode.DstIn
@@ -326,6 +368,19 @@ private fun OdometerDigitSlot(
             }
             .then(blurModifier)
     ) {
+        // Upper trailing ghost digit for dense vertical slot-machine motion streak
+        if (blurDp > 1.0f) {
+            Text(
+                text = prevDigit.toString(),
+                style = style,
+                color = color,
+                maxLines = 1,
+                modifier = Modifier.graphicsLayer {
+                    translationY = (-1f - fraction) * size.height * 0.72f
+                    alpha = 0.28f
+                }
+            )
+        }
         // Outgoing digit rolling smoothly upward
         Text(
             text = currentDigit.toString(),
@@ -334,7 +389,7 @@ private fun OdometerDigitSlot(
             maxLines = 1,
             modifier = Modifier.graphicsLayer {
                 translationY = -fraction * size.height
-                alpha = (1f - fraction * 0.7f).coerceIn(0f, 1f)
+                alpha = (1f - fraction * 0.65f).coerceIn(0f, 1f)
             }
         )
         // Incoming digit rolling smoothly in from below
@@ -345,7 +400,7 @@ private fun OdometerDigitSlot(
             maxLines = 1,
             modifier = Modifier.graphicsLayer {
                 translationY = (1f - fraction) * size.height
-                alpha = (0.3f + fraction * 0.7f).coerceIn(0f, 1f)
+                alpha = (0.35f + fraction * 0.65f).coerceIn(0f, 1f)
             }
         )
     }

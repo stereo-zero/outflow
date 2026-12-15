@@ -570,14 +570,21 @@ fun BalanceHeroCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.72f)
                 )
+                val eyeHaptic = LocalHapticFeedback.current
                 IconButton(
-                    onClick = onTogglePrivateMode,
-                    modifier = Modifier.size(48.dp)
+                    onClick = {
+                        eyeHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onTogglePrivateMode()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.10f))
                 ) {
                     Icon(
                         imageVector = if (privateMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                         contentDescription = if (privateMode) "Show amounts" else "Hide amounts",
-                        tint = Color.White.copy(alpha = 0.85f)
+                        tint = Color.White.copy(alpha = 0.90f)
                     )
                 }
             }
