@@ -10,6 +10,7 @@ import com.outflow.domain.model.Transaction
 import com.outflow.domain.model.TransactionDirection
 import com.outflow.domain.model.TransactionStatus
 import com.outflow.domain.model.TransactionType
+import com.outflow.domain.model.VerificationStatus
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -184,6 +185,31 @@ class FinancialVectorsAndAnalyticsTest {
         assertEquals(300000L, overDailyLimit.todayBudgetPaise)
         assertEquals(0L, overDailyLimit.remainingTodayPaise)
         assertEquals(50000L, overDailyLimit.overspentTodayPaise)
+    }
+
+    @Test
+    fun `uncertain duplicates and pending transactions are excluded from totals and post-reported expenses update balance`() {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val t1 = LocalDate.of(2026, 12, 10).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val t2 = LocalDate.of(2026, 12, 10).atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
+
+        val completed = tx("1", 50000L, TransactionDirection.EXPENSE, "cat_food", t1)
+        val needsReview = tx("2", 50000L, TransactionDirection.EXPENSE, "cat_food", t1)
+            .copy(verificationStatus = VerificationStatus.NEEDS_REVIEW)
+        val pending = tx("3", 20000L, TransactionDirection.EXPENSE, "cat_food", t1, status = TransactionStatus.PENDING)
+        val manualAfterReported = tx("4", 30000L, TransactionDirection.EXPENSE, "cat_food", t2)
+
+        assertEquals(80000L, AnalyticsCalculator.netExpensesPaise(listOf(completed, needsReview, pending, manualAfterReported)))
+
+        val acc = Account(
+            id = "acc_1",
+            displayName = "HDFC",
+            reportedBalancePaise = 5000000L,
+            reportedBalanceAtEpochMs = t1
+        )
+        val summary = AnalyticsCalculator.computeAccountSummary(acc, listOf(completed, needsReview, pending, manualAfterReported))
+        assertEquals(4970000L, summary.effectiveBalancePaise) // 50,000 - 300 manual expense after reported balance
+        assertEquals(BalanceSource.ESTIMATED, summary.balanceSource)
     }
 
     private fun tx(

@@ -46,6 +46,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.outflow.domain.calculation.AnalyticsCalculator
 import com.outflow.domain.formatting.IndianRupeeFormatter
 import com.outflow.domain.model.Account
 import com.outflow.domain.model.AccountType
@@ -100,19 +101,12 @@ class AccountsViewModel @Inject constructor(
         transactionRepository.observeAll(),
         preferencesRepository.preferences
     ) { accounts, transactions, prefs ->
-        val txByAccount = transactions
-            .filter { it.transactionStatus != TransactionStatus.FAILED }
-            .groupBy { it.accountId }
-
         val items = accounts.map { acc ->
-            val txs = txByAccount[acc.id].orEmpty()
-            val calculated = computeCalculatedBalance(acc, txs)
-            val useReported = acc.reportedBalancePaise != null &&
-                (acc.reportedBalanceAtEpochMs ?: 0L) >= acc.openingBalanceAtEpochMs
+            val summary = AnalyticsCalculator.computeAccountSummary(acc, transactions)
             AccountUiItem(
                 account = acc,
-                effectiveBalancePaise = if (useReported) acc.reportedBalancePaise!! else calculated,
-                balanceSource = if (useReported) BalanceSource.REPORTED else BalanceSource.CALCULATED
+                effectiveBalancePaise = summary.effectiveBalancePaise,
+                balanceSource = summary.balanceSource
             )
         }
 
@@ -126,15 +120,6 @@ class AccountsViewModel @Inject constructor(
             privateMode = prefs.privateMode
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AccountsUiState())
-
-    private fun computeCalculatedBalance(account: Account, txs: List<Transaction>): Long {
-        var balance = account.openingBalancePaise
-        for (tx in txs) {
-            if (tx.occurredAtEpochMs < account.openingBalanceAtEpochMs) continue
-            balance += if (tx.direction == TransactionDirection.INCOME) tx.amountPaise else -tx.amountPaise
-        }
-        return balance
-    }
 
     fun togglePrivateMode() {
         viewModelScope.launch { preferencesRepository.togglePrivateMode() }

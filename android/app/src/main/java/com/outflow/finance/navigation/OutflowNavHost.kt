@@ -1,10 +1,12 @@
 package com.outflow.finance.navigation
 
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -19,7 +21,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import com.outflow.domain.calculation.AnalyticsCalculator
 import com.outflow.domain.calculation.SafeToSpendCalculator
+import com.outflow.finance.worker.BudgetAlertWorker
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.outflow.domain.model.Account
 import com.outflow.domain.model.Budget
 import com.outflow.domain.model.Category
@@ -110,6 +118,7 @@ data class ShellUiState(
 
 @HiltViewModel
 class OutflowShellViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val databaseSeeder: DatabaseSeeder,
     private val preferencesRepository: UserPreferencesRepository,
     private val transactionRepository: TransactionRepository,
@@ -139,15 +148,16 @@ class OutflowShellViewModel @Inject constructor(
         val ym = YearMonth.from(today)
         val monthLabel = "${ym.atDay(1).format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))} – ${ym.atEndOfMonth().format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH))}"
 
-        val totalBalance = accounts.filter { it.includedInTotals }.sumOf { acc ->
-            acc.reportedBalancePaise ?: (acc.openingBalancePaise + transactions
-                .filter { it.accountId == acc.id && it.transactionStatus != TransactionStatus.FAILED && it.occurredAtEpochMs >= acc.openingBalanceAtEpochMs }
-                .sumOf { if (it.direction == TransactionDirection.INCOME) it.amountPaise else -it.amountPaise })
+        val totalBalance = accounts.filter { it.includedInTotals && !it.isArchived }.sumOf { acc ->
+            AnalyticsCalculator.computeAccountSummary(acc, transactions).effectiveBalancePaise
         }
 
-        val overallBudgetLimit = budgets.firstOrNull {
-            it.categoryId == null && nowMs in it.periodStartEpochMs..it.periodEndEpochMs
-        }?.limitPaise ?: 0L
+        val overallBudgetLimit = budgets
+            .filter { it.categoryId == null && nowMs in it.periodStartEpochMs..it.periodEndEpochMs }
+            .maxByOrNull { it.updatedAtEpochMs }
+            ?.limitPaise
+            ?: budgets.filter { it.categoryId == null }.maxByOrNull { it.updatedAtEpochMs }?.limitPaise
+            ?: 0L
 
         val safeToSpend = safeToSpendCalculator.calculateForCurrentMonth(
             monthlyBudgetPaise = overallBudgetLimit,
@@ -219,6 +229,13 @@ class OutflowShellViewModel @Inject constructor(
     fun upsertTransaction(tx: Transaction) {
         viewModelScope.launch {
             transactionRepository.upsert(tx)
+            if (tx.direction == TransactionDirection.EXPENSE && uiState.value.preferences.budgetAlertsEnabled) {
+                WorkManager.getInstance(appContext).enqueueUniqueWork(
+                    BudgetAlertWorker.UNIQUE_WORK_NAME,
+                    ExistingWorkPolicy.REPLACE,
+                    OneTimeWorkRequestBuilder<BudgetAlertWorker>().build()
+                )
+            }
         }
     }
 
@@ -239,7 +256,9 @@ fun OutflowNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    val startDestination = if (onboardingCompleted) OutflowRoutes.HOME else OutflowRoutes.WELCOME
+    val startDestination = remember {
+        if (onboardingCompleted) OutflowRoutes.HOME else OutflowRoutes.WELCOME
+    }
 
     val selectedTab: OutflowTab? = when {
         currentRoute == OutflowRoutes.HOME -> OutflowTab.HOME

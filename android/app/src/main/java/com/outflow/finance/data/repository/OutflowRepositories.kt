@@ -13,6 +13,7 @@ import com.outflow.domain.model.Subscription
 import com.outflow.domain.model.Transaction
 import com.outflow.domain.model.TransactionDirection
 import com.outflow.domain.model.TransactionSource
+import com.outflow.domain.model.VerificationStatus
 import com.outflow.finance.core.database.AccountBalanceSnapshotEntity
 import com.outflow.finance.core.database.AccountDao
 import com.outflow.finance.core.database.AccountEntity
@@ -577,7 +578,14 @@ class DuplicateReviewRepository @Inject constructor(
     }
 
     suspend fun keepBoth(candidateId: String) {
-        duplicateCandidateDao.markResolved(candidateId)
+        database.withTransaction {
+            val candidate = duplicateCandidateDao.getById(candidateId) ?: return@withTransaction
+            duplicateCandidateDao.markResolved(candidateId)
+            val tx = transactionDao.getById(candidate.candidateTransactionId)
+            if (tx != null && tx.verificationStatus == VerificationStatus.NEEDS_REVIEW) {
+                transactionDao.upsert(tx.copy(verificationStatus = VerificationStatus.VERIFIED))
+            }
+        }
     }
 
     suspend fun deleteById(id: String) {

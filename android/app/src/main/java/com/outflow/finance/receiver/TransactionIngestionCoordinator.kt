@@ -272,14 +272,16 @@ class TransactionIngestionCoordinator @Inject constructor(
                         updatedAtEpochMs = nowMs
                     )
                 )
-                transactionDao.upsert(
-                    other.copy(
-                        transactionType = TransactionType.INTERNAL_TRANSFER,
-                        categoryId = "cat_transfers",
-                        linkedTransactionId = entity.id,
-                        updatedAtEpochMs = nowMs
+                if (!other.userModified) {
+                    transactionDao.upsert(
+                        other.copy(
+                            transactionType = TransactionType.INTERNAL_TRANSFER,
+                            categoryId = "cat_transfers",
+                            linkedTransactionId = entity.id,
+                            updatedAtEpochMs = nowMs
+                        )
                     )
-                )
+                }
             }
             return
         }
@@ -296,12 +298,14 @@ class TransactionIngestionCoordinator @Inject constructor(
                         updatedAtEpochMs = nowMs
                     )
                 )
-                transactionDao.upsert(
-                    original.copy(
-                        linkedTransactionId = entity.id,
-                        updatedAtEpochMs = nowMs
+                if (!original.userModified) {
+                    transactionDao.upsert(
+                        original.copy(
+                            linkedTransactionId = entity.id,
+                            updatedAtEpochMs = nowMs
+                        )
                     )
-                )
+                }
             }
         }
     }

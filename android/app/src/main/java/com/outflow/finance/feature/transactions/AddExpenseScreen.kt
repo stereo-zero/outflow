@@ -65,8 +65,10 @@ import com.outflow.finance.core.designsystem.OutflowPrimaryButton
 import com.outflow.finance.core.designsystem.OutflowTheme
 import com.outflow.finance.core.designsystem.OutflowTopBar
 import com.outflow.finance.core.designsystem.SegmentedPeriodSelector
+import com.outflow.finance.core.database.DatabaseSeeder
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
@@ -112,7 +114,9 @@ fun AddExpenseScreen(
     }
     var selectedAccountId by remember(editingTransaction, accounts) {
         mutableStateOf(
-            editingTransaction?.accountId ?: accounts.firstOrNull { !it.isArchived }?.id ?: "acc_primary"
+            editingTransaction?.accountId
+                ?: accounts.firstOrNull { !it.isArchived }?.id
+                ?: DatabaseSeeder.DEFAULT_BANK_ACCOUNT_ID
         )
     }
     var selectedMethod by remember(editingTransaction) {
@@ -130,13 +134,19 @@ fun AddExpenseScreen(
     var showDatePicker by remember { mutableStateOf(false) }
 
     val amountPaise = remember(amountInput) { parseAmountInputToPaise(amountInput) }
+    val baseBalancePaise = currentTotalBalancePaise + (editingTransaction?.let { prev ->
+        if (prev.direction == TransactionDirection.EXPENSE) prev.amountPaise else -prev.amountPaise
+    } ?: 0L)
     val balanceAfterPaise = if (direction == TransactionDirection.EXPENSE) {
-        currentTotalBalancePaise - amountPaise
+        baseBalancePaise - amountPaise
     } else {
-        currentTotalBalancePaise + amountPaise
+        baseBalancePaise + amountPaise
     }
-    val budgetAfterPaise = if (direction == TransactionDirection.EXPENSE && monthlyBudgetRemainingPaise != null) {
-        monthlyBudgetRemainingPaise - amountPaise
+    val baseBudgetRemainingPaise = monthlyBudgetRemainingPaise?.plus(
+        editingTransaction?.takeIf { it.direction == TransactionDirection.EXPENSE }?.amountPaise ?: 0L
+    )
+    val budgetAfterPaise = if (direction == TransactionDirection.EXPENSE && baseBudgetRemainingPaise != null) {
+        baseBudgetRemainingPaise - amountPaise
     } else {
         null
     }
@@ -153,8 +163,11 @@ fun AddExpenseScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        pickerState.selectedDateMillis?.let { picked ->
-                            occurredAtEpochMs = picked
+                        pickerState.selectedDateMillis?.let { pickedUtc ->
+                            val zone = ZoneId.systemDefault()
+                            val pickedDate = Instant.ofEpochMilli(pickedUtc).atZone(ZoneOffset.UTC).toLocalDate()
+                            val existingTime = Instant.ofEpochMilli(occurredAtEpochMs).atZone(zone).toLocalTime()
+                            occurredAtEpochMs = pickedDate.atTime(existingTime).atZone(zone).toInstant().toEpochMilli()
                         }
                         showDatePicker = false
                     }
@@ -441,6 +454,7 @@ fun AddExpenseScreen(
                         id = editingTransaction?.id ?: UUID.randomUUID().toString(),
                         amountPaise = amountPaise,
                         direction = direction,
+                        transactionType = editingTransaction?.transactionType ?: com.outflow.domain.model.TransactionType.STANDARD,
                         merchantName = finalMerchant,
                         normalizedMerchant = finalMerchant,
                         categoryId = selectedCategoryId,
@@ -456,6 +470,7 @@ fun AddExpenseScreen(
                             VerificationStatus.VERIFIED
                         },
                         reflection = if (direction == TransactionDirection.EXPENSE) reflection else null,
+                        linkedTransactionId = editingTransaction?.linkedTransactionId,
                         createdAtEpochMs = editingTransaction?.createdAtEpochMs ?: now,
                         updatedAtEpochMs = now,
                         userModified = true

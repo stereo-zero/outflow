@@ -8,6 +8,7 @@ import com.outflow.domain.model.Transaction
 import com.outflow.domain.model.TransactionDirection
 import com.outflow.domain.model.TransactionStatus
 import com.outflow.domain.model.TransactionType
+import com.outflow.domain.model.VerificationStatus
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -69,8 +70,8 @@ object AnalyticsCalculator {
     )
 
     fun isActiveTransaction(tx: Transaction): Boolean =
-        tx.transactionStatus != TransactionStatus.FAILED &&
-            tx.transactionStatus != TransactionStatus.REVERSED
+        tx.transactionStatus == TransactionStatus.COMPLETED &&
+            tx.verificationStatus != VerificationStatus.NEEDS_REVIEW
 
     fun isEligibleExpense(tx: Transaction): Boolean =
         isActiveTransaction(tx) &&
@@ -253,16 +254,33 @@ object AnalyticsCalculator {
             .filter { it.reportedBalancePaise != null }
             .maxByOrNull { it.occurredAtEpochMs }
 
-        val reportedBalance = when {
+        val (anchorReportedBalance, anchorReportedAtMs) = when {
             latestTxReported != null && (account.reportedBalanceAtEpochMs == null ||
                 latestTxReported.occurredAtEpochMs >= account.reportedBalanceAtEpochMs) ->
-                latestTxReported.reportedBalancePaise
-            else -> account.reportedBalancePaise
+                latestTxReported.reportedBalancePaise to latestTxReported.occurredAtEpochMs
+            account.reportedBalancePaise != null ->
+                account.reportedBalancePaise to (account.reportedBalanceAtEpochMs ?: 0L)
+            else -> null to 0L
         }
 
-        val effectiveBalance = reportedBalance ?: computedBalance
+        val postAnchorDelta = if (anchorReportedBalance != null) {
+            accountTxs
+                .filter { it.occurredAtEpochMs > anchorReportedAtMs }
+                .sumOf { if (it.direction == TransactionDirection.INCOME) it.amountPaise else -it.amountPaise }
+        } else {
+            0L
+        }
+        val hasPostAnchorTxs = anchorReportedBalance != null &&
+            accountTxs.any { it.occurredAtEpochMs > anchorReportedAtMs }
+
+        val effectiveBalance = if (anchorReportedBalance != null) {
+            anchorReportedBalance + postAnchorDelta
+        } else {
+            computedBalance
+        }
         val source = when {
-            reportedBalance != null -> BalanceSource.REPORTED
+            anchorReportedBalance != null && hasPostAnchorTxs -> BalanceSource.ESTIMATED
+            anchorReportedBalance != null -> BalanceSource.REPORTED
             account.openingBalancePaise != 0L || accountTxs.isNotEmpty() -> BalanceSource.CALCULATED
             else -> BalanceSource.UNKNOWN
         }
@@ -271,7 +289,7 @@ object AnalyticsCalculator {
             accountId = account.id,
             displayName = account.displayName,
             computedBalancePaise = computedBalance,
-            reportedBalancePaise = reportedBalance,
+            reportedBalancePaise = anchorReportedBalance,
             effectiveBalancePaise = effectiveBalance,
             balanceSource = source,
             periodIncomePaise = periodIncome,

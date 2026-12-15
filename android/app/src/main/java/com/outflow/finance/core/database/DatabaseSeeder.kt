@@ -35,7 +35,6 @@ class DatabaseSeeder @Inject constructor(
         }
 
         if (accountDao.count() == 0) {
-            val now = clockProvider.nowMillis()
             accountDao.upsertAll(
                 listOf(
                     AccountEntity(
@@ -45,7 +44,7 @@ class DatabaseSeeder @Inject constructor(
                         maskedAccountNumber = "",
                         accountType = AccountType.SAVINGS,
                         openingBalancePaise = 0L,
-                        openingBalanceAtEpochMs = now,
+                        openingBalanceAtEpochMs = 0L,
                         currencyCode = "INR",
                         colorHex = "#FF710D",
                         iconKey = "account_balance",
@@ -59,7 +58,7 @@ class DatabaseSeeder @Inject constructor(
                         maskedAccountNumber = "",
                         accountType = AccountType.CASH,
                         openingBalancePaise = 0L,
-                        openingBalanceAtEpochMs = now,
+                        openingBalanceAtEpochMs = 0L,
                         currencyCode = "INR",
                         colorHex = "#11844E",
                         iconKey = "payments",
